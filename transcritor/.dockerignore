@@ -1,0 +1,4 @@
+*
+!requirements.txt
+!transcritor/
+**/__pycache__

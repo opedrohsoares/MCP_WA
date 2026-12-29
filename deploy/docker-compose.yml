@@ -45,7 +45,7 @@ services:
       # false: só as ferramentas de leitura existem no MCP. true: o Claude também pode enviar e alterar.
       # Vale para o MCP: a chave que o auth guarda continua podendo escrever pela API REST (SECURITY.md).
       PERMITIR_ESCRITA: ${PERMITIR_ESCRITA:-false}
-      # Só texto: não guarda fotos, áudios nem vídeos recebidos.
+      # Só texto: não guarda fotos, áudios nem vídeos recebidos. Só transcricao.yml muda isto.
       MEDIA_DOWNLOAD_ENABLED: 'false'
       # O painel, quando ligado (painel.yml), é aberto por http://localhost (túnel SSH), sem HTTPS.
       CSP_UPGRADE_INSECURE_REQUESTS: 'false'

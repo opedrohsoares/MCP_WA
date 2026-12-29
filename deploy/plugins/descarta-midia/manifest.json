@@ -1,0 +1,11 @@
+{
+  "id": "descarta-midia",
+  "name": "Descarta mídia",
+  "version": "1.0.0",
+  "type": "extension",
+  "description": "Remove a mídia de toda mensagem antes de gravar: o OpenWA guarda só texto.",
+  "main": "index.js",
+  "permissions": [],
+  "sessions": ["*"],
+  "hooks": ["message:received", "message:sent"]
+}

@@ -12,6 +12,7 @@ O projeto junta peças prontas e acrescenta a camada de segurança que falta par
 | [mcp-auth-proxy](https://github.com/sigbit/mcp-auth-proxy) | Login OAuth 2.1 com senha, exigido pelos conectores do Claude |
 | [Caddy](https://caddyserver.com) | HTTPS e filtro: só passa o que o Claude precisa |
 | `mcp-wa.sh` | Instala, conecta, verifica e revoga acessos com um comando para cada coisa |
+| `transcritor` (opcional) | Transcreve áudios e vídeos das conversas lidas, pela OpenRouter. Vem desligado |
 
 > **Leia antes de instalar**
 >
@@ -26,6 +27,7 @@ O projeto junta peças prontas e acrescenta a camada de segurança que falta par
 - [Exemplos de uso](#exemplos-de-uso)
 - [Ferramentas disponíveis](#ferramentas-disponíveis)
 - [Ligar a escrita](#ligar-a-escrita)
+- [Transcrição de áudio e vídeo](#transcrição-de-áudio-e-vídeo)
 - [Comandos do mcp-wa.sh](#comandos-do-mcp-wash)
 - [Configuração](#configuração)
 - [Segurança](#segurança)
@@ -203,6 +205,49 @@ Para desligar, volte para `false` e rode `docker compose up -d`. Só o valor exa
 
 **Arquivos:** o filtro aceita chamadas de até 1 MB. Para enviar algo maior, passe ao Claude um endereço público do arquivo, em vez do conteúdo.
 
+## Transcrição de áudio e vídeo
+
+Opcional e **desligada por padrão**. Ligada, o Claude passa a receber também o que foi falado: quando ele lê mensagens (`MessageList`, `MessageHistory`, `MessageSearch`), a resposta ganha um segundo bloco com o texto de cada áudio e de cada vídeo. A resposta original do OpenWA não é alterada. Se a transcrição falhar, as mensagens chegam do mesmo jeito, com um aviso no lugar do texto, como `[transcrição falhou, tente de novo]` ou `[transcrição em andamento, consulte de novo]`.
+
+> **Pense antes de ligar.** O áudio sai do seu servidor: vai para a [OpenRouter](https://openrouter.ai), que o repassa a um provedor do modelo `openai/whisper-large-v3`. O pedido exige provedores que não guardam os dados (`zdr`), mas a garantia é deles, não deste projeto. Isso inclui a voz de **outras pessoas**. O serviço é pago: cerca de US$ 0,03 a US$ 0,09 por hora de áudio, conforme o provedor.
+
+1. Crie uma chave em [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) e **defina um limite de crédito nela**: é ele que segura o gasto se algo sair do controle.
+2. Em `deploy/`, rode o comando uma vez para criar o arquivo e preencha `OPENROUTER_API_KEY` em `transcritor.env`:
+
+   ```bash
+   ./mcp-wa.sh transcricao ligar     # cria transcritor.env e para
+   ```
+
+3. Rode de novo para ligar, e confira:
+
+   ```bash
+   ./mcp-wa.sh transcricao ligar
+   ./mcp-wa.sh verificar             # avisa que a transcrição está ligada
+   ```
+
+   A imagem do transcritor é construída no servidor (alguns minutos na primeira vez). O OpenWA reinicia, e o WhatsApp reconecta sozinho em cerca de um minuto.
+
+Para desligar: `./mcp-wa.sh transcricao desligar`. Para saber como está: `./mcp-wa.sh transcricao estado`.
+
+**Como funciona.** Um serviço a mais, o `transcritor`, entra entre o `auth` e o `openwa`. Ele repassa tudo sem mexer e, nas três ferramentas de leitura de mensagens, baixa do OpenWA o áudio ou vídeo, converte com `ffmpeg` em memória, envia à OpenRouter e guarda só o texto, para não pagar duas vezes pela mesma mensagem. A busca (`MessageSearch`) também procura nesses textos e devolve o trecho em volta do termo. Cada resposta leva no máximo 80 mil caracteres de transcrição: o que passar sai marcado como cortado ou omitido, e basta ler menos mensagens por vez.
+
+**O que passa a ficar guardado.** Para o transcritor conseguir baixar um áudio, o download de mídia do OpenWA precisa estar ligado. Um plugin (`deploy/plugins/descarta-midia`) tira a mídia de toda mensagem antes de ela ser gravada, de modo que fotos, documentos, áudios e vídeos continuam fora do disco na chegada. Ficam guardados: o texto das transcrições, no volume `transcritor-data`, e o arquivo de cada áudio ou vídeo que foi transcrito, no banco do OpenWA. O comando `transcricao ligar` ativa o plugin **antes** de ligar o download, e o `verificar` acusa falha se o plugin não estiver ativo. Não ligue `MEDIA_DOWNLOAD_ENABLED` à mão.
+
+Variáveis de `deploy/transcritor.env`. Aplique com `docker compose up -d transcritor`:
+
+| Variável | Padrão | Para quê |
+|----------|--------|----------|
+| `OPENROUTER_API_KEY` | (obrigatória) | Chave da OpenRouter. Você preenche |
+| `OPENWA_API_KEY` | (criada pelo comando) | Chave própria do transcritor no OpenWA, limitada à sua sessão |
+| `TRANSCRICAO_MODO` | `leitura` | `leitura`: transcreve quando o Claude lê a conversa. `chegada`: transcreve assim que a mensagem chega, e também na leitura. `desligado`: só repassa |
+| `TRANSCRICAO_PROVEDOR` | `deepinfra,together` | Provedores aceitos, em ordem de preferência. Precisam estar liberados em [openrouter.ai/settings/privacy](https://openrouter.ai/settings/privacy) |
+| `TRANSCRICAO_MODELO` | `openai/whisper-large-v3` | Modelo de transcrição |
+| `TRANSCRICAO_IDIOMA` | `pt` | Idioma falado. Vazio deixa o modelo detectar |
+| `TRANSCRICAO_MAX_MINUTOS` | `60` | Acima disso, a mídia não é transcrita |
+| `TRANSCRICAO_TEMPO_RESPOSTA_S` | `40` | Quanto a leitura espera. O que não terminar sai como "em andamento" e fica pronto para a próxima leitura |
+
+No modo `leitura`, ler uma conversa com muitos áudios transcreve todos eles. Uma mensagem apagada para todos tem a transcrição apagada quando a conversa é lida de novo (ou na hora, no modo `chegada`).
+
 ## Comandos do mcp-wa.sh
 
 Rode dentro da pasta `deploy/`, no servidor.
@@ -216,6 +261,7 @@ Rode dentro da pasta `deploy/`, no servidor.
 | `./mcp-wa.sh login estado` | Diz se a página está aberta ou fechada |
 | `./mcp-wa.sh verificar` | Confere serviços, sessão, HTTPS e bloqueios |
 | `./mcp-wa.sh revogar` | Derruba todos os acessos e cria senha e chave novas |
+| `./mcp-wa.sh transcricao ligar` | Liga a [transcrição de áudio e vídeo](#transcrição-de-áudio-e-vídeo). `desligar` e `estado` completam o comando |
 
 ## Configuração
 
@@ -227,6 +273,7 @@ O comando `configurar` cria os arquivos abaixo em `deploy/`. Todos estão no `.g
 | `auth.env` | Hash da senha do conector e chave interna do OpenWA |
 | `tunel.env` | Token do Cloudflare Tunnel, só nessa modalidade |
 | `senha-do-conector.txt` | Senha do conector. Apague depois de guardá-la |
+| `transcritor.env` | Chave da OpenRouter e chave do transcritor no OpenWA, só com a [transcrição](#transcrição-de-áudio-e-vídeo) ligada |
 
 Variáveis opcionais do `.env`:
 
@@ -255,6 +302,7 @@ O que essas medidas **não** cobrem, o que fazer em caso de incidente e como rel
 
 - **O que fica no servidor:** a sessão do WhatsApp e as mensagens de texto, sem criptografia própria, no volume `mcp-wa_openwa-data`. Quem tiver acesso de administrador ao servidor, ou ao backup dele, consegue ler tudo.
 - **O que não fica:** fotos, áudios, vídeos e documentos recebidos. O download de mídia vem desligado.
+- **Com a transcrição ligada** (opcional): o áudio das conversas lidas vai para a OpenRouter e para o provedor do modelo, e ficam no servidor o texto das transcrições e os áudios e vídeos transcritos. Veja [Transcrição de áudio e vídeo](#transcrição-de-áudio-e-vídeo).
 - **O que sai do servidor:** só o resultado das consultas que o Claude fizer, que vai para a Anthropic e segue as regras de privacidade da sua conta.
 - **Mensagens de terceiros:** suas conversas trazem dados de outras pessoas. Numa empresa ou órgão público, avalie a LGPD e as normas internas antes de conectar um número de trabalho.
 - **Este projeto** não coleta nada: não há telemetria nem servidor central.
@@ -267,7 +315,13 @@ Para apagar tudo: `docker compose down -v` em `deploy/` e, no celular, **Aparelh
 tests/testar.sh
 ```
 
-O teste sobe uma instância descartável em `https://mcp.localhost`, sem WhatsApp, e a apaga no fim. Ele confere os bloqueios, IPs forjados, a página de senha, o fluxo OAuth completo a revogação e a variável `PERMITIR_ESCRITA`. Rode numa máquina que não tenha o conector instalado.
+O teste sobe uma instância descartável em `https://mcp.localhost`, sem WhatsApp, e a apaga no fim. Ele confere os bloqueios, IPs forjados, a página de senha, o fluxo OAuth completo, a revogação, a variável `PERMITIR_ESCRITA` e o liga e desliga da transcrição. Rode numa máquina que não tenha o conector instalado.
+
+O transcritor tem testes próprios, que não precisam de Docker, só de Python 3.13 e `ffmpeg`:
+
+```bash
+cd transcritor && pip install -r requirements-dev.txt && pytest
+```
 
 ## Para agentes de IA
 

@@ -1,4 +1,4 @@
-// Roda dentro do contêiner openwa: node - <parear|chave|estado> < openwa.cjs
+// Roda dentro do contêiner openwa: node - <parear|chave|estado|plugin|plugin-estado|chave-transcritor|sem-transcritor> < openwa.cjs
 // Mensagens e QR Code saem em stderr. stdout traz só o resultado (a chave ou o estado),
 // para o mcp-wa.sh gravá-lo sem mostrar na tela.
 const fs = require('fs');
@@ -6,6 +6,9 @@ const { PNG } = require('/app/node_modules/pngjs');
 
 const SESSAO = 'whatsapp';
 const CHAVE = 'conector-claude';
+const CHAVE_T = 'transcritor';
+const PLUGIN = 'descarta-midia';
+const AVISO_T = 'http://transcritor:8081/webhook';
 const [acao, opcao] = process.argv.slice(2);
 const diz = t => process.stderr.write(t + '\n');
 const espera = s => new Promise(r => setTimeout(r, s * 1000));
@@ -86,11 +89,37 @@ async function parear() {
 
 // Chave com papel operator (exigido pela busca de mensagens e pela escrita), limitada a esta
 // sessão. Quem decide se a escrita existe é PERMITIR_ESCRITA, no .env.
-async function novaChave(id) {
-  for (const k of lista(await api('GET', '/auth/api-keys'))) if (k.name === CHAVE) await api('DELETE', `/auth/api-keys/${k.id}`);
-  const { apiKey } = await api('POST', '/auth/api-keys', { name: CHAVE, role: 'operator', allowedSessions: [id] });
+async function semChave(nome) {
+  for (const k of lista(await api('GET', '/auth/api-keys'))) if (k.name === nome) await api('DELETE', `/auth/api-keys/${k.id}`);
+}
+async function novaChave(id, nome = CHAVE) {
+  await semChave(nome);
+  const { apiKey } = await api('POST', '/auth/api-keys', { name: nome, role: 'operator', allowedSessions: [id] });
   if (!apiKey) throw new Error('o OpenWA não devolveu a chave');
   process.stdout.write(apiKey);
+}
+
+// O plugin tira a mídia de toda mensagem antes de ela ser guardada. Carregar não ativa: é preciso
+// ativá-lo uma vez, e o estado sobrevive a reinícios.
+const plugin = async () => lista(await api('GET', '/plugins')).find(p => p.id === PLUGIN || p.name === PLUGIN);
+async function ativaPlugin() {
+  for (let i = 0; i < 30; i++) {
+    const p = await plugin().catch(() => null);
+    if (p && p.status === 'enabled') return;
+    if (p) await api('POST', `/plugins/${PLUGIN}/enable`).catch(() => null);
+    await espera(2);
+  }
+  throw new Error(`o plugin ${PLUGIN} não ficou ativo; o download de mídia NÃO foi ligado`);
+}
+
+// Tira o que o transcritor deixou no OpenWA: a chave dele e os avisos de chegada.
+async function semTranscritor() {
+  await semChave(CHAVE_T);
+  for (const s of lista(await api('GET', '/sessions'))) {
+    for (const w of lista(await api('GET', `/sessions/${s.id}/webhooks`))) {
+      if (w.url === AVISO_T) await api('DELETE', `/sessions/${s.id}/webhooks/${w.id}`);
+    }
+  }
 }
 
 (async () => {
@@ -100,5 +129,12 @@ async function novaChave(id) {
     const id = await parear();
     if (opcao !== 'manter-chave') await novaChave(id);
   } else if (acao === 'chave') await novaChave((await sessao()).id);
+  else if (acao === 'plugin') await ativaPlugin();
+  else if (acao === 'plugin-estado') process.stdout.write((await plugin())?.status ?? 'ausente');
+  else if (acao === 'chave-transcritor') {
+    const s = await busca();
+    if (!s) throw new Error('ainda não há sessão; rode antes: ./mcp-wa.sh parear');
+    await novaChave(s.id, CHAVE_T);
+  } else if (acao === 'sem-transcritor') await semTranscritor();
   else throw new Error('ação desconhecida');
 })().catch(e => { diz('ERRO: ' + e.message); process.exit(1); });

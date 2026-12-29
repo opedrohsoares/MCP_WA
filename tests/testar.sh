@@ -8,9 +8,19 @@ if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=mcp-wa)$(dock
   echo "Já existe uma instalação mcp-wa neste Docker. Teste em outra máquina." >&2; exit 1
 fi
 tmp=$(mktemp -d "$HOME/.mcp-wa-teste.XXXXXX") # dentro da pasta pessoal: o Docker Desktop a enxerga
-trap 'cd "$tmp/deploy" && docker compose down -v --remove-orphans >/dev/null 2>&1; rm -rf "$tmp"' EXIT
+# O volume e a rede do transcritor ficam fora do compose depois do "transcricao desligar":
+# por isso a limpeza também apaga o que sobrar com o rótulo do projeto.
+limpa() {
+  local f='label=com.docker.compose.project=mcp-wa' i
+  (cd "$tmp/deploy" && docker compose down -v --remove-orphans) >/dev/null 2>&1
+  for i in $(docker volume ls -q --filter "$f"); do docker volume rm "$i" >/dev/null 2>&1; done
+  for i in $(docker network ls -q --filter "$f"); do docker network rm "$i" >/dev/null 2>&1; done
+  rm -rf "$tmp"
+}
+trap limpa EXIT
 mkdir "$tmp/deploy"
-(cd "$raiz/deploy" && cp -R docker-compose.yml vps.yml tunel.yml painel.yml caddy lib mcp-wa.sh "$tmp/deploy/")
+(cd "$raiz/deploy" && cp -R docker-compose.yml vps.yml tunel.yml painel.yml transcricao.yml caddy lib plugins mcp-wa.sh "$tmp/deploy/")
+cp -R "$raiz/transcritor" "$tmp/transcritor" # transcricao.yml constrói a imagem a partir de ../transcritor
 cd "$tmp/deploy"
 e2e() { python3 -I "$raiz/tests/e2e.py" senha-do-conector.txt "$tmp/token.json" "$1"; }
 escrita() { # valor de PERMITIR_ESCRITA
@@ -62,6 +72,33 @@ e2e aberta
 echo "== Escrita: só o valor exato true liga"
 escrita true; e2e escrita
 for v in "" True 1 false; do echo "-- PERMITIR_ESCRITA=$v"; escrita "$v"; e2e leitura; done
+echo "== Transcrição: complemento opcional"
+no_openwa() { docker compose exec -T openwa "$@"; }
+if grep -qx transcritor <<< "$(docker compose config --services)"; then echo "FALHA transcritor presente por padrão" >&2; exit 1; fi
+[ "$(no_openwa printenv MEDIA_DOWNLOAD_ENABLED)" = false ] || { echo "FALHA download de mídia ligado por padrão" >&2; exit 1; }
+echo "OK    desligada por padrão, com o download de mídia desligado"
+./mcp-wa.sh transcricao ligar >/dev/null
+if ./mcp-wa.sh transcricao ligar >/dev/null 2>&1; then echo "FALHA ligou sem a chave da OpenRouter" >&2; exit 1; fi
+[ "$(./mcp-wa.sh transcricao estado)" = desligada ] || { echo "FALHA estado sem a chave" >&2; exit 1; }
+echo "OK    não liga sem a chave da OpenRouter"
+sed -i.bak 's/^OPENROUTER_API_KEY=.*/OPENROUTER_API_KEY=sk-or-teste/' transcritor.env # chave inventada: nada é transcrito aqui
+./mcp-wa.sh transcricao ligar >/dev/null 2>&1
+docker compose up -d --wait openwa >/dev/null 2>&1; sleep 4
+[ "$(docker compose exec -T openwa node - plugin-estado < lib/openwa.cjs)" = enabled ] || { echo "FALHA plugin descarta-midia inativo com o download ligado" >&2; exit 1; }
+[ "$(no_openwa printenv MEDIA_DOWNLOAD_ENABLED)" = true ] || { echo "FALHA download não ligou" >&2; exit 1; }
+echo "OK    plugin que descarta a mídia ativo antes do download"
+[ "$(docker compose ps --format '{{.State}}' transcritor)" = running ] || { echo "FALHA transcritor parado" >&2; exit 1; }
+rede() { docker compose config --format json | python3 -I -c 'import json,sys; print(*sorted(json.load(sys.stdin)["services"][sys.argv[1]]["networks"]))' "$1"; }
+[ "$(rede transcritor)" = "interna saida-transcritor" ] || { echo "FALHA redes do transcritor: $(rede transcritor)" >&2; exit 1; }
+[ "$(rede filtro)" = "borda publica" ] || { echo "FALHA redes do filtro: $(rede filtro)" >&2; exit 1; }
+echo "OK    o transcritor só divide rede com o auth e o openwa"
+e2e leitura
+./mcp-wa.sh transcricao desligar >/dev/null 2>&1
+docker compose up -d --wait openwa >/dev/null 2>&1; sleep 4
+[ -z "$(docker compose ps -aq transcritor 2>/dev/null)" ] || { echo "FALHA transcritor continua depois de desligar" >&2; exit 1; }
+[ "$(no_openwa printenv MEDIA_DOWNLOAD_ENABLED)" = false ] || { echo "FALHA download continua ligado" >&2; exit 1; }
+echo "OK    desligar tira o transcritor e o download"
+e2e leitura
 echo "== Depois de revogar"
 ./mcp-wa.sh revogar >/dev/null 2>&1
 sleep 4

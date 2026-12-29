@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 
 SENHA='senha-do-conector.txt'
 SINAL=/config/login-aberto
+TRANSC='transcritor.env'
 
 uso() {
   cat <<'T'
@@ -17,6 +18,8 @@ Uso: ./mcp-wa.sh <comando>
   login abrir [SEGUNDOS]          abre a página de senha (padrão: 600 segundos; máximo: 3600)
   login fechar | login estado
   verificar                       confere se está tudo no ar e protegido
+  transcricao ligar|desligar|estado
+                                  transcreve áudios e vídeos nas leituras (opcional, usa a OpenRouter)
   revogar                         derruba todos os acessos e cria senha e chave novas
 T
 }
@@ -43,6 +46,10 @@ grava_auth() { # hash, chave. Aspas simples: o hash tem "$", que o Compose inter
   [ -n "$1" ] || erro "não foi possível gerar o hash da senha"
   printf "PASSWORD_HASH='%s'\nPROXY_BEARER_TOKEN='%s'\n" "$1" "$2" | grava auth.env
 }
+
+# Troca ou acrescenta uma linha VARIÁVEL=valor num arquivo de ambiente, sem mostrar o conteúdo.
+troca() { { grep -v "^$2=" "$1" || true; printf '%s=%s\n' "$2" "$3"; } | grava "$1"; }
+com_transcricao() { [[ ":$(valor .env COMPOSE_FILE):" == *":transcricao.yml:"* ]]; }
 
 configurar() {
   local modo=${1:-} host=${2:-}
@@ -122,11 +129,67 @@ verificar() {
     confere "https://$host$s bloqueado para estranhos" \
       "$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$host$s" || true)" 404
   done
+  if com_transcricao; then
+    # Sem o plugin ativo, o download ligado guardaria no servidor toda mídia recebida.
+    confere "plugin que descarta a mídia recebida" "$(openwa plugin-estado || true)" enabled
+    echo "AVISO  a transcrição está ligada: os áudios e vídeos das conversas lidas vão para a OpenRouter"
+  else
+    confere "download de mídia desligado" "$(docker compose exec -T openwa printenv MEDIA_DOWNLOAD_ENABLED)" false
+  fi
   if [ "$(docker compose exec -T openwa printenv PERMITIR_ESCRITA)" = true ]; then
     echo "AVISO  a escrita está LIGADA: o Claude pode enviar mensagens e alterar sua conta"
   fi
   [ "$falhas" = 0 ] || erro "$falhas verificação(ões) falharam. Veja \"Problemas comuns\" no guia."
   echo "Tudo certo."
+}
+
+transcricao() {
+  configurado
+  local base chave
+  base=$(valor .env COMPOSE_FILE)
+  case ${1:-} in
+    ligar)
+      if [ ! -f "$TRANSC" ]; then
+        printf 'OPENROUTER_API_KEY=\nOPENWA_API_KEY=\nTRANSCRICAO_MODO=leitura\n' | grava "$TRANSC"
+        echo "Criei $PWD/$TRANSC."
+        echo "Preencha OPENROUTER_API_KEY nele (crie a chave em openrouter.ai, com limite de crédito)"
+        echo "e rode de novo: ./mcp-wa.sh transcricao ligar"
+        return 0
+      fi
+      [ -n "$(valor "$TRANSC" OPENROUTER_API_KEY)" ] || erro "preencha OPENROUTER_API_KEY em $TRANSC"
+      com_transcricao || base="$base:transcricao.yml"
+      # A ordem importa. 1: o openwa sobe com o plugin montado e o download ainda desligado.
+      # O .env só muda no fim: se algo falhar antes, a instalação continua como estava.
+      COMPOSE_FILE="$base" MEDIA_DOWNLOAD_ENABLED=false docker compose up -d openwa
+      # 2: o plugin que descarta a mídia é ativado. Sem ele, o download guardaria tudo.
+      openwa plugin || erro "a transcrição NÃO foi ligada. Veja: docker compose logs openwa"
+      # 3: chave própria do transcritor, limitada à sessão, para baixar só o que vai transcrever.
+      chave=$(openwa chave-transcritor) && [ -n "$chave" ] || erro "não foi possível criar a chave do transcritor. A transcrição NÃO foi ligada"
+      troca "$TRANSC" OPENWA_API_KEY "$chave"
+      # 4: só agora o download é ligado e o transcritor entra no caminho.
+      troca .env COMPOSE_FILE "$base"
+      troca .env MEDIA_DOWNLOAD_ENABLED true
+      docker compose up -d --build
+      echo "Transcrição ligada. O WhatsApp reconecta sozinho em cerca de um minuto."
+      echo "Confira com: ./mcp-wa.sh verificar" ;;
+    desligar)
+      if com_transcricao; then
+        openwa sem-transcritor || echo "AVISO  não foi possível apagar a chave e os avisos do transcritor no OpenWA" >&2
+        base=":$base:"; base=${base//:transcricao.yml:/:}; base=${base#:}; base=${base%:}
+        troca .env COMPOSE_FILE "$base"
+      fi
+      troca .env MEDIA_DOWNLOAD_ENABLED false
+      docker compose up -d --remove-orphans
+      for rede in $(docker network ls -q --filter label=com.docker.compose.project=mcp-wa --filter label=com.docker.compose.network=saida-transcritor); do
+        docker network rm "$rede" >/dev/null 2>&1 || true
+      done
+      echo "Transcrição desligada. O download de mídia voltou a ficar desligado."
+      echo "As transcrições já feitas continuam no volume transcritor-data. Para apagá-las:"
+      echo "  docker volume ls -q | grep transcritor-data    e    docker volume rm NOME" ;;
+    estado)
+      if com_transcricao; then echo "ligada (modo: $(valor "$TRANSC" TRANSCRICAO_MODO | grep . || echo leitura))"; else echo desligada; fi ;;
+    *) uso >&2; exit 1 ;;
+  esac
 }
 
 revogar() {
@@ -154,6 +217,6 @@ revogar() {
 }
 
 case ${1:-} in
-  configurar | parear | login | verificar | revogar) c=$1; shift; "$c" "$@" ;;
+  configurar | parear | login | verificar | revogar | transcricao) c=$1; shift; "$c" "$@" ;;
   *) uso; [ $# = 0 ] || exit 1 ;;
 esac

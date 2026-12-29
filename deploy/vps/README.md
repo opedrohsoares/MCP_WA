@@ -270,6 +270,7 @@ Todos rodam dentro de `/opt/mcp-wa/deploy`.
 | Conferir se está tudo certo | `./mcp-wa.sh verificar` |
 | Ver os serviços | `docker compose ps` |
 | Ligar ou desligar a escrita | Edite `PERMITIR_ESCRITA` no `.env` e rode `docker compose up -d` ([detalhes](../../README.md#ligar-a-escrita)) |
+| Ligar ou desligar a transcrição de áudio e vídeo | `./mcp-wa.sh transcricao ligar` ou `desligar` ([detalhes](../../README.md#transcrição-de-áudio-e-vídeo)) |
 | Conectar o Claude de novo | `./mcp-wa.sh login abrir` |
 | Conectar o WhatsApp de novo | `./mcp-wa.sh parear` |
 | Derrubar todos os acessos ao conector | `./mcp-wa.sh revogar` |
@@ -320,7 +321,7 @@ O `./mcp-wa.sh verificar` avisa enquanto ele estiver ligado.
 
 ```bash
 cd /opt/mcp-wa && git pull
-cd deploy && docker compose pull && docker compose up -d && docker compose restart filtro
+cd deploy && docker compose pull --ignore-buildable && docker compose up -d --build && docker compose restart filtro
 ./mcp-wa.sh verificar
 docker image prune -f
 ```
@@ -339,7 +340,7 @@ docker run --rm -v mcp-wa_openwa-data:/openwa:ro -v mcp-wa_auth-data:/auth:ro -v
 docker compose start
 ```
 
-Guarde também `.env` e `auth.env`: sem o `API_KEY_PEPPER` original, as chaves do backup não funcionam.
+Guarde também `.env` e `auth.env`: sem o `API_KEY_PEPPER` original, as chaves do backup não funcionam. Com a transcrição ligada, guarde ainda o `transcritor.env`. As transcrições já feitas (volume `transcritor-data`) não entram neste backup: no servidor novo, elas são refeitas quando as conversas forem lidas.
 
 Para restaurar noutra VPS, **desligue antes a antiga** (`docker compose down`). Duas cópias da mesma sessão ligadas ao mesmo tempo podem corromper a conexão. Na VPS nova, siga os Passos 1 a 6, copie `.env`, `auth.env` e `backup.tar.gz` para `/opt/mcp-wa/deploy` e rode:
 

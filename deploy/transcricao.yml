@@ -1,0 +1,43 @@
+# Complemento opcional: transcreve áudios e vídeos nas leituras de mensagens.
+# Ligue e desligue com ./mcp-wa.sh transcricao ligar|desligar (o comando cuida da ordem:
+# o plugin que descarta a mídia é ativado ANTES de o download ser ligado).
+#
+#   filtro -> auth -> transcritor -> openwa
+#
+# O transcritor repassa tudo ao OpenWA e acrescenta as transcrições às respostas de
+# MessageList, MessageHistory e MessageSearch. O áudio vai para a OpenRouter.
+services:
+  openwa:
+    environment:
+      # Com o plugin descarta-midia ativo, nada é guardado na chegada: só a mídia que o
+      # transcritor pede. Sem o plugin, "true" guardaria toda mídia recebida.
+      MEDIA_DOWNLOAD_ENABLED: ${MEDIA_DOWNLOAD_ENABLED:-false}
+      PLUGINS_DIR: /plugins
+      # Só para o aviso de chegada (TRANSCRICAO_MODO=chegada), entregue na rede interna.
+      SSRF_ALLOWED_HOSTS: transcritor
+    volumes: ['./plugins:/plugins:ro']
+  auth:
+    command: ['http://transcritor:8080']
+  transcritor:
+    build: ../transcritor
+    image: mcp-wa-transcritor
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # O áudio baixado e convertido só existe aqui, em memória, e é apagado a cada transcrição.
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=256m']
+    cpus: 2
+    mem_limit: 512m
+    pids_limit: 256
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+    env_file: [transcritor.env] # OPENROUTER_API_KEY, OPENWA_API_KEY e, se quiser, TRANSCRICAO_*
+    volumes: ['transcritor-data:/data']
+    # Rede de saída própria, para alcançar a OpenRouter sem dividir rede com o túnel ou o filtro.
+    networks: [interna, saida-transcritor]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+networks:
+  saida-transcritor: # internet, só para o transcritor
+volumes:
+  transcritor-data: # texto das transcrições: dado sensível

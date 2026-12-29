@@ -9,3 +9,5 @@ senha-do-conector.txt
 *.sqlite
 *.db
 .DS_Store
+__pycache__/
+.pytest_cache/
