@@ -2,7 +2,7 @@
 services:
   filtro:
     command: ['caddy', 'run', '--adapter', 'caddyfile', '--config', '/etc/caddy/tunel.Caddyfile']
-    tmpfs: ['/data', '/config']
+    tmpfs: ['/data:rw,noexec,nosuid,nodev,size=8m']
     networks: [borda, entrada]
   tunel:
     image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4 # 2026.12.2
@@ -11,6 +11,9 @@ services:
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
     command: ['tunnel', '--no-autoupdate', 'run']
+    cpus: 1
+    mem_limit: 256m
+    pids_limit: 256
     env_file: [tunel.env] # TUNNEL_TOKEN
     # Rede de saída própria: em "saida" ele alcançaria a API administrativa do openwa.
     # "entrada" só tem o filtro: mesmo com a rota errada na Cloudflare, o túnel não alcança o auth.

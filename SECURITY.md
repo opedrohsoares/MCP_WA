@@ -20,10 +20,12 @@ Falhas no OpenWA, no mcp-auth-proxy ou no Caddy devem ser relatadas aos respecti
 | Filtro | Telas de login só com o sinal `/config/login-aberto`, que vive em memória | `deploy/caddy/regras.caddy` |
 | Filtro | Início do login só com retorno para o Claude | `deploy/caddy/regras.caddy` |
 | Filtro | Senha e confirmação só quando enviadas pelas próprias telas (cabeçalho `Origin`) | `deploy/caddy/regras.caddy` |
+| Filtro | Cabeçalhos de segurança em toda resposta, nas duas modalidades: HSTS, CSP restrita, `nosniff`, `no-store`, `X-Frame-Options` | `deploy/caddy/regras.caddy` |
 | Auth | OAuth 2.1 com PKCE. Token de acesso de 24 horas e renovação de 30 dias, com rotação | `deploy/docker-compose.yml` |
 | OpenWA | MCP somente leitura, salvo com `PERMITIR_ESCRITA=true` | `deploy/docker-compose.yml` |
 | OpenWA | Chave limitada a uma sessão, sem acesso administrativo | `deploy/lib/openwa.cjs` |
 | Rede | `interna` e `borda` sem saída para a internet; no modo túnel, o `tunel` só alcança o `filtro` (rede `entrada`); painel não publicado, salvo com `painel.yml`, e então só em `127.0.0.1` | `deploy/docker-compose.yml`, `deploy/tunel.yml` |
+| Contêineres | Capacidades do Linux retiradas (o `openwa` mantém as que o início dele exige; o `filtro` só recebe `NET_BIND_SERVICE` na VPS), raiz somente leitura, pastas temporárias sem execução e teto de memória e de processos | `deploy/docker-compose.yml`, `deploy/vps.yml`, `deploy/tunel.yml` |
 
 ## Limites conhecidos
 

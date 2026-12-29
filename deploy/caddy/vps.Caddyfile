@@ -5,6 +5,5 @@
 }
 
 {$PUBLIC_HOST} {
-	header Strict-Transport-Security "max-age=31536000"
 	import regras.caddy
 }

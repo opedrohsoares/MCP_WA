@@ -19,6 +19,9 @@ escrita() { # valor de PERMITIR_ESCRITA
 }
 sobe() { docker compose up -d >/dev/null 2>&1; sleep 4; }
 
+# Só nesta máquina: sem isto, o teste abriria as portas para a rede local.
+sed -i.bak "s/'80:80', '443:443'/'127.0.0.1:80:80', '127.0.0.1:443:443'/" vps.yml
+grep -q "'127.0.0.1:80:80', '127.0.0.1:443:443'" vps.yml || { echo "FALHA não foi possível restringir as portas do teste" >&2; exit 1; }
 ./mcp-wa.sh configurar vps mcp.localhost >/dev/null
 docker compose up -d openwa >/dev/null 2>&1
 chave=$(docker compose exec -T openwa node - chave < lib/openwa.cjs)

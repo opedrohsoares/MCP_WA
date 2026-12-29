@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 
-SENHA=senha-do-conector.txt
+SENHA='senha-do-conector.txt'
 SINAL=/config/login-aberto
 
 uso() {
@@ -22,20 +22,26 @@ T
 }
 erro() { echo "ERRO: $*" >&2; exit 1; }
 configurado() { [ -f .env ] && [ -f auth.env ] || erro "rode antes: ./mcp-wa.sh configurar vps|tunel ENDEREÇO"; }
-valor() { sed -n "s/^$2=//p" "$1" | tr -d "'\""; }
+valor() { sed -n "s/^$2=//p" "$1" | tail -n 1 | tr -d "'\""; } # linha repetida: vale a última, como no Compose
 openwa() { docker compose exec -T openwa node - "$@" < lib/openwa.cjs; }
 no_filtro() { docker compose exec -T filtro sh -c "$1"; }
 
-# Grava uma senha nova no arquivo e devolve só o hash (bcrypt).
+# Troca o arquivo de uma vez: uma falha no meio não deixa conteúdo pela metade. Lê da entrada.
+grava() { cat > "$1.novo" && chmod 600 "$1.novo" && mv -f "$1.novo" "$1"; }
+
+# Cria uma senha, grava-a no arquivo e devolve só o hash (bcrypt).
+# O arquivo só muda depois que o hash existe: se o Docker falhar, a senha antiga continua lá.
 nova_senha() {
-  local imagem
+  local imagem senha hash
   imagem=$(sed -n 's/^ *image: \(caddy@[^ ]*\).*/\1/p' docker-compose.yml)
-  openssl rand -hex 16 > "$SENHA"
-  tr -d '\n' < "$SENHA" | docker run --rm -i "$imagem" caddy hash-password --bcrypt-cost 12
+  senha=$(openssl rand -hex 16)
+  hash=$(printf %s "$senha" | docker run --rm -i "$imagem" caddy hash-password --bcrypt-cost 12) && [ -n "$hash" ] || return 1
+  printf '%s\n' "$senha" | grava "$SENHA"
+  printf %s "$hash"
 }
 grava_auth() { # hash, chave. Aspas simples: o hash tem "$", que o Compose interpretaria
   [ -n "$1" ] || erro "não foi possível gerar o hash da senha"
-  printf "PASSWORD_HASH='%s'\nPROXY_BEARER_TOKEN='%s'\n" "$1" "$2" > auth.env
+  printf "PASSWORD_HASH='%s'\nPROXY_BEARER_TOKEN='%s'\n" "$1" "$2" | grava auth.env
 }
 
 configurar() {
@@ -45,11 +51,11 @@ configurar() {
     erro "informe só o nome, em minúsculas, sem https:// (ex.: mcp.seudominio.com.br)"
   [ ! -e .env ] || erro "já existe um .env nesta pasta. Para mudar o endereço, edite PUBLIC_HOST nele e rode: docker compose up -d"
   local hash
-  hash=$(nova_senha)
+  hash=$(nova_senha) || erro "não foi possível gerar o hash da senha. O Docker está rodando?"
   grava_auth "$hash" ""
-  if [ "$modo" = tunel ] && [ ! -e tunel.env ]; then echo "TUNNEL_TOKEN=" > tunel.env; fi
+  if [ "$modo" = tunel ] && [ ! -e tunel.env ]; then echo "TUNNEL_TOKEN=" | grava tunel.env; fi
   printf 'COMPOSE_FILE=docker-compose.yml:%s.yml\nPUBLIC_HOST=%s\nAPI_KEY_PEPPER=%s\nAPI_MASTER_KEY=%s\nPERMITIR_ESCRITA=false\n' \
-    "$modo" "$host" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+    "$modo" "$host" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" | grava .env
   echo "Configurado para https://$host/mcp"
   echo "A senha do conector está em $PWD/$SENHA"
   echo "Guarde-a num gerenciador de senhas e apague o arquivo depois de conectar."
@@ -82,8 +88,9 @@ login() {
       [[ $seg =~ ^[0-9]{1,4}$ ]] && [ "$seg" -ge 1 ] && [ "$seg" -le 3600 ] || erro "informe de 1 a 3600 segundos"
       # Só apaga o sinal se ninguém reabriu depois: o conteúdo identifica esta abertura.
       id="$(date +%s)-$$"
-      no_filtro "echo $id > $SINAL"
-      docker compose exec -d filtro sh -c "sleep $seg; [ \"\$(cat $SINAL)\" = $id ] && rm -f $SINAL"
+      # Um comando só abre e agenda o fechamento: não há como a página ficar aberta sem prazo.
+      docker compose exec -d filtro sh -c "echo $id > $SINAL; sleep $seg; [ \"\$(cat $SINAL)\" = $id ] && rm -f $SINAL"
+      no_filtro "for i in 1 2 3 4 5 6 7 8 9 10; do [ -f $SINAL ] && exit 0; sleep 1; done; exit 1" || erro "a página de senha não abriu"
       echo "Página de senha aberta por $seg segundos." ;;
     fechar) no_filtro "rm -f $SINAL"; echo "Página de senha fechada." ;;
     estado) no_filtro "[ -f $SINAL ] && echo aberta || echo fechada" ;;

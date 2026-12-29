@@ -51,6 +51,8 @@ def estranho():
         h = {forja: "160.79.104.10"} if forja else {}
         for caminho in ("/mcp", "/.idp/token", "/.idp/register"):
             confere(f"{caminho} com {forja or 'IP real'}", req("POST", caminho, "{}", {**JSON, **h})[0], 404)
+    cab = req("GET", "/")[1]
+    confere("cabeçalhos de segurança", [k for k in ("strict-transport-security", "x-content-type-options", "content-security-policy", "cache-control") if k not in cab], [])
 
 
 def fechada():

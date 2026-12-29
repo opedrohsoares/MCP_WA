@@ -4,6 +4,13 @@ header {
 	-Server
 	X-Robots-Tag "noindex, nofollow"
 	X-Frame-Options DENY
+	X-Content-Type-Options nosniff
+	Cache-Control no-store
+	# No modo túnel, a Cloudflare repassa este cabeçalho ao navegador.
+	Strict-Transport-Security "max-age=31536000"
+	# As telas do auth só usam CSS embutido. Sem "form-action": o Chrome o aplica também aos
+	# redirecionamentos depois do envio, e a confirmação termina num redirecionamento para o Claude.
+	Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
 	# same-origin, e não no-referrer: com no-referrer o navegador envia "Origin: null" nos
 	# formulários, e a regra @envio abaixo recusaria o próprio dono.
 	Referrer-Policy same-origin
