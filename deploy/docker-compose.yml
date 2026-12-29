@@ -51,6 +51,9 @@ services:
       CSP_UPGRADE_INSECURE_REQUESTS: 'false'
       DASHBOARD_SESSION_COOKIE_SECURE: 'false'
       API_KEY_PEPPER: ${API_KEY_PEPPER:?rode ./mcp-wa.sh configurar}
+      # Chave administrativa escolhida na instalação. Sem ela, o OpenWA gera uma e a escreve
+      # inteira no log do primeiro início. Só tem efeito nesse primeiro início.
+      API_MASTER_KEY: ${API_MASTER_KEY:-}
     volumes: ['openwa-data:/app/data']
     networks: [saida, interna]
 

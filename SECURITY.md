@@ -19,6 +19,7 @@ Falhas no OpenWA, no mcp-auth-proxy ou no Caddy devem ser relatadas aos respecti
 | Filtro | IPs da Anthropic em `/mcp`, `/.idp/token`, `/.idp/register` (este, só com a página aberta) e metadados | `deploy/caddy/regras.caddy` |
 | Filtro | Telas de login só com o sinal `/config/login-aberto`, que vive em memória | `deploy/caddy/regras.caddy` |
 | Filtro | Início do login só com retorno para o Claude | `deploy/caddy/regras.caddy` |
+| Filtro | Senha e confirmação só quando enviadas pelas próprias telas (cabeçalho `Origin`) | `deploy/caddy/regras.caddy` |
 | Auth | OAuth 2.1 com PKCE. Token de acesso de 24 horas e renovação de 30 dias, com rotação | `deploy/docker-compose.yml` |
 | OpenWA | MCP somente leitura, salvo com `PERMITIR_ESCRITA=true` | `deploy/docker-compose.yml` |
 | OpenWA | Chave limitada a uma sessão, sem acesso administrativo | `deploy/lib/openwa.cjs` |
@@ -34,7 +35,7 @@ Falhas no OpenWA, no mcp-auth-proxy ou no Caddy devem ser relatadas aos respecti
 - **No modo túnel, a Cloudflare vê o conteúdo.** O HTTPS termina nos servidores dela, e as mensagens lidas pelo Claude passam por lá em texto claro. A conta da Cloudflare também controla a rota do túnel: proteja-a com verificação em duas etapas.
 - **Um endereço `sslip.io` depende de terceiros.** Quem controla esse serviço pode desviar o nome para outro servidor e receber os tokens do conector. Serve para testar, não para uso permanente.
 - **Os dados não são criptografados pelo projeto.** O administrador do servidor e o provedor têm acesso técnico ao disco. Trate backups como dado sensível.
-- **A chave administrativa do OpenWA** fica no volume `openwa-data`. O filtro impede o uso dela pela internet, mas quem tem acesso ao servidor pode usá-la.
+- **A chave administrativa do OpenWA** fica no volume `openwa-data` e no `.env` (`API_MASTER_KEY`). O filtro impede o uso dela pela internet, mas quem tem acesso ao servidor pode usá-la. Em instalações feitas antes de existir `API_MASTER_KEY`, o OpenWA gerou a chave sozinho e a escreveu inteira no log do primeiro início: não compartilhe esse log e descarte-o com `docker compose up -d --force-recreate openwa`.
 - **Fechar a página de senha não derruba quem já está conectado.** Para isso, use `revogar`.
 
 ## Suspeita de acesso indevido

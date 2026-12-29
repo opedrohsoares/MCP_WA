@@ -6,6 +6,7 @@ senha = open(sys.argv[1]).read().strip()
 arq_token, fase = sys.argv[2:4]
 HOST, CB = "mcp.localhost", "https://claude.ai/api/mcp/auth_callback"
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
+TELA = {**FORM, "Origin": "https://" + HOST}  # o navegador informa a origem ao enviar um formulário
 JSON = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 tls = ssl._create_unverified_context()  # certificado local do Caddy
 cookies, falhas = {}, 0
@@ -81,11 +82,16 @@ def aberta():
     tela = req("GET", inicio(cliente, CB), navegador=True)[1]["location"]
     login = req("GET", tela, navegador=True)[1]["location"]
     rd = U.parse_qs(U.urlparse(login).query)["rd"][0]
-    entra = lambda s: req("POST", "/.auth/login", U.urlencode({"password": s, "rd": rd}), FORM, True)[0]
+    entra = lambda s, cab=TELA: req("POST", "/.auth/login", U.urlencode({"password": s, "rd": rd}), cab, True)[0]
+    confere("senha sem origem", entra(senha, FORM), 404)
+    for o in ("https://outro." + HOST, "https://exemplo.invalid", "http://" + HOST, "null"):
+        confere("senha vinda de " + o, entra(senha, {**FORM, "Origin": o}), 404)
     confere("senha errada", entra("errada"), 400)
     confere("senha certa", entra(senha), 302)
     confere("confirmação", req("GET", tela, navegador=True)[0], 200)
-    volta = req("POST", tela, "", FORM, True)[1].get("location", "")
+    confere("confirmação sem origem", req("POST", tela, "", FORM, True)[0], 404)
+    confere("confirmação vinda de subdomínio vizinho", req("POST", tela, "", {**FORM, "Origin": "https://outro." + HOST}, True)[0], 404)
+    volta = req("POST", tela, "", TELA, True)[1].get("location", "")
     confere("volta ao Claude", volta.startswith(CB + "?"), True)
 
     def token(**k):

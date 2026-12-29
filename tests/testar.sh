@@ -32,6 +32,12 @@ portas() { docker compose "$@" config --format json | python3 -I -c 'import json
 echo "OK    não publicado por padrão"
 [ "$(portas -f docker-compose.yml -f vps.yml -f painel.yml)" = 127.0.0.1:2785 ] || { echo "FALHA painel.yml" >&2; exit 1; }
 echo "OK    com painel.yml, só em 127.0.0.1"
+echo "== Chave administrativa fora do log"
+adm=$(docker compose exec -T openwa cat /app/data/.api-key)
+[ "$adm" = "$(sed -n 's/^API_MASTER_KEY=//p' .env)" ] || { echo "FALHA a chave administrativa não é a do .env" >&2; exit 1; }
+n=$(docker compose logs openwa 2>&1 | grep -cF "$adm" || true)
+[ "$n" = 0 ] || { echo "FALHA a chave administrativa aparece no log" >&2; exit 1; }
+echo "OK    a chave administrativa não aparece no log"
 echo "== Rede do túnel"
 redes() { docker compose -f docker-compose.yml -f tunel.yml config --format json | python3 -I -c 'import json,sys; print(*sorted(json.load(sys.stdin)["services"][sys.argv[1]]["networks"]))' "$1"; }
 [ -f tunel.env ] || { echo "TUNNEL_TOKEN=" > tunel.env; }

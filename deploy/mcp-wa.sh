@@ -48,8 +48,8 @@ configurar() {
   hash=$(nova_senha)
   grava_auth "$hash" ""
   if [ "$modo" = tunel ] && [ ! -e tunel.env ]; then echo "TUNNEL_TOKEN=" > tunel.env; fi
-  printf 'COMPOSE_FILE=docker-compose.yml:%s.yml\nPUBLIC_HOST=%s\nAPI_KEY_PEPPER=%s\nPERMITIR_ESCRITA=false\n' \
-    "$modo" "$host" "$(openssl rand -hex 32)" > .env
+  printf 'COMPOSE_FILE=docker-compose.yml:%s.yml\nPUBLIC_HOST=%s\nAPI_KEY_PEPPER=%s\nAPI_MASTER_KEY=%s\nPERMITIR_ESCRITA=false\n' \
+    "$modo" "$host" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
   echo "Configurado para https://$host/mcp"
   echo "A senha do conector está em $PWD/$SENHA"
   echo "Guarde-a num gerenciador de senhas e apague o arquivo depois de conectar."

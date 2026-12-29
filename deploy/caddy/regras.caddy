@@ -4,7 +4,9 @@ header {
 	-Server
 	X-Robots-Tag "noindex, nofollow"
 	X-Frame-Options DENY
-	Referrer-Policy no-referrer
+	# same-origin, e não no-referrer: com no-referrer o navegador envia "Origin: null" nos
+	# formulários, e a regra @envio abaixo recusaria o próprio dono.
+	Referrer-Policy same-origin
 }
 request_body {
 	max_size 1MB
@@ -60,7 +62,7 @@ handle @inicio {
 
 # Telas de senha e de confirmação.
 @telas {
-	method GET POST
+	method GET
 	path /.idp/auth/* /.auth/login
 	file {
 		root /config
@@ -68,6 +70,22 @@ handle @inicio {
 	}
 }
 handle @telas {
+	reverse_proxy auth:8080
+}
+
+# Envio da senha e da confirmação: só a partir das próprias telas. O auth não tem token
+# contra CSRF, e o cookie dele vale para qualquer subdomínio vizinho: sem esta regra, uma
+# página em outro subdomínio do mesmo domínio poderia confirmar a autorização pelo dono.
+@envio {
+	method POST
+	path /.idp/auth/* /.auth/login
+	header Origin https://{$PUBLIC_HOST}
+	file {
+		root /config
+		try_files login-aberto
+	}
+}
+handle @envio {
 	reverse_proxy auth:8080
 }
 

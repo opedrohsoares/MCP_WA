@@ -52,6 +52,8 @@ Siga o guia da modalidade escolhida. A ordem é sempre esta, em `deploy/`:
 - `parear` espera a leitura do QR Code. Rode-o de modo que a pessoa veja a saída enquanto ele executa, ou peça que ela mesma rode no terminal dela.
 - `parear` pode ser repetido: ele aproveita a sessão e a chave existentes.
 - `configurar` recusa-se a sobrescrever um `.env`. Não o apague para contornar: `API_KEY_PEPPER` novo invalida as chaves gravadas.
+- `API_MASTER_KEY` só vale no primeiro início do `openwa`, quando ele cria a chave administrativa. Não a troque depois: o valor em uso é o do volume. Sem ela (instalações antigas), o log do primeiro início traz a chave inteira: nunca cole esse log em lugar nenhum.
+- Os formulários de senha e de confirmação só passam pelo filtro com `Origin: https://<PUBLIC_HOST>`. O `Referrer-Policy` precisa continuar `same-origin`: com `no-referrer`, o navegador envia `Origin: null` e o dono não consegue entrar.
 - O login no Claude é feito pela pessoa, no navegador dela.
 
 ## Diagnosticar

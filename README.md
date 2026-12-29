@@ -223,7 +223,7 @@ O comando `configurar` cria os arquivos abaixo em `deploy/`. Todos estão no `.g
 
 | Arquivo | Conteúdo |
 |---------|----------|
-| `.env` | Modalidade, endereço público e `API_KEY_PEPPER`. Modelo comentado em [`exemplo.env`](deploy/exemplo.env) |
+| `.env` | Modalidade, endereço público, `API_KEY_PEPPER` e `API_MASTER_KEY`. Modelo comentado em [`exemplo.env`](deploy/exemplo.env) |
 | `auth.env` | Hash da senha do conector e chave interna do OpenWA |
 | `tunel.env` | Token do Cloudflare Tunnel, só nessa modalidade |
 | `senha-do-conector.txt` | Senha do conector. Apague depois de guardá-la |
