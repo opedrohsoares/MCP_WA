@@ -13,6 +13,10 @@ mkdir "$tmp/deploy"
 (cd "$raiz/deploy" && cp -R docker-compose.yml vps.yml tunel.yml caddy lib mcp-wa.sh "$tmp/deploy/")
 cd "$tmp/deploy"
 e2e() { python3 -I "$raiz/tests/e2e.py" senha-do-conector.txt "$tmp/token.json" "$1"; }
+escrita() { # valor de PERMITIR_ESCRITA
+  sed -i.bak "s/^PERMITIR_ESCRITA=.*/PERMITIR_ESCRITA=$1/" .env
+  docker compose up -d --wait openwa >/dev/null 2>&1
+}
 sobe() { docker compose up -d >/dev/null 2>&1; sleep 4; }
 
 ./mcp-wa.sh configurar vps mcp.localhost >/dev/null
@@ -31,6 +35,9 @@ e2e fechada
 echo "== Página de senha aberta: fluxo completo do Claude"
 ./mcp-wa.sh login abrir 120 >/dev/null
 e2e aberta
+echo "== Escrita: só o valor exato true liga"
+escrita true; e2e escrita
+for v in "" True 1 false; do echo "-- PERMITIR_ESCRITA=$v"; escrita "$v"; e2e leitura; done
 echo "== Depois de revogar"
 ./mcp-wa.sh revogar >/dev/null 2>&1
 sleep 4

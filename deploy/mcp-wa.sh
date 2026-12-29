@@ -48,7 +48,7 @@ configurar() {
   hash=$(nova_senha)
   grava_auth "$hash" ""
   if [ "$modo" = tunel ] && [ ! -e tunel.env ]; then echo "TUNNEL_TOKEN=" > tunel.env; fi
-  printf 'COMPOSE_FILE=docker-compose.yml:%s.yml\nPUBLIC_HOST=%s\nAPI_KEY_PEPPER=%s\n' \
+  printf 'COMPOSE_FILE=docker-compose.yml:%s.yml\nPUBLIC_HOST=%s\nAPI_KEY_PEPPER=%s\nPERMITIR_ESCRITA=false\n' \
     "$modo" "$host" "$(openssl rand -hex 32)" > .env
   echo "Configurado para https://$host/mcp"
   echo "A senha do conector está em $PWD/$SENHA"
@@ -110,6 +110,9 @@ verificar() {
     confere "https://$host$s bloqueado para estranhos" \
       "$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$host$s" || true)" 404
   done
+  if [ "$(docker compose exec -T openwa printenv PERMITIR_ESCRITA)" = true ]; then
+    echo "AVISO  a escrita está LIGADA: o Claude pode enviar mensagens e alterar sua conta"
+  fi
   [ "$falhas" = 0 ] || erro "$falhas verificação(ões) falharam. Veja \"Problemas comuns\" no guia."
   echo "Tudo certo."
 }

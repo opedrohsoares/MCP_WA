@@ -1,6 +1,6 @@
 # Como instalar numa VPS da Hostinger
 
-Este guia mostra, passo a passo, como colocar o **MCP_WA** no ar num servidor (VPS) da **[Hostinger](https://www.hostinger.com/br?REFERRALCODE=KTDFALECOTW5)**. No fim, você terá um endereço como `https://mcp.seudominio.com.br/mcp` para cadastrar como conector no Claude e consultar o seu WhatsApp, em modo somente leitura.
+Este guia mostra, passo a passo, como colocar o **MCP_WA** no ar num servidor (VPS) da **[Hostinger](https://www.hostinger.com/br?REFERRALCODE=KTDFALECOTW5)**. No fim, você terá um endereço como `https://mcp.seudominio.com.br/mcp` para cadastrar como conector no Claude e consultar o seu WhatsApp. O conector nasce somente leitura; [ligar a escrita](../../README.md#ligar-a-escrita) é opcional.
 
 Não é preciso saber programar. Você vai copiar e colar alguns comandos num terminal, e o guia explica o que cada um faz. Se preferir, a seção [Instalar com a ajuda de uma IA](#instalar-com-a-ajuda-de-uma-ia) tem um prompt pronto para a sua IA conduzir a instalação com você.
 
@@ -48,7 +48,7 @@ Não é preciso saber programar. Você vai copiar e colar alguns comandos num te
  Claude                       VPS Hostinger (Docker)
 ┌──────────┐ HTTPS ┌──────────────────────────────────────────┐      ┌──────────┐
 │ conector │ ────> │ filtro ──────> auth ────────> openwa     │ ───> │ WhatsApp │
-└──────────┘       │ (Caddy)   (OAuth + senha)  (MCP leitura) │      └──────────┘
+└──────────┘       │ (Caddy)   (OAuth + senha)      (MCP)     │      └──────────┘
                    └──────────────────────────────────────────┘
 ```
 
@@ -236,6 +236,7 @@ COMO VOCÊ DEVE TRABALHAR
 - Um passo por vez: explique em uma ou duas frases o que o comando faz, mostre o comando já com os meus dados e espere o resultado antes de seguir.
 - Se você consegue executar comandos, rode-os você mesmo, mas me mostre cada um antes. O acesso à VPS é "ssh root@IP".
 - Nunca peça, leia ou mostre a senha do root, a senha do conector ou o conteúdo de .env, auth.env e senha-do-conector.txt. Quando eu precisar da senha do conector, diga onde está o arquivo e eu abro no meu terminal.
+- Mantenha PERMITIR_ESCRITA=false. Só mude se eu pedir, depois de me explicar o risco.
 - Não libere a porta 2785, não desative o firewall, não altere o SSH e não apague volumes do Docker sem me perguntar.
 - Se um comando falhar, leia a mensagem, consulte "Problemas comuns" no guia e me diga o que viu antes de propor a correção.
 
@@ -266,6 +267,7 @@ Todos rodam dentro de `/opt/mcp-wa/deploy`.
 |----------|---------|
 | Conferir se está tudo certo | `./mcp-wa.sh verificar` |
 | Ver os serviços | `docker compose ps` |
+| Ligar ou desligar a escrita | Edite `PERMITIR_ESCRITA` no `.env` e rode `docker compose up -d` ([detalhes](../../README.md#ligar-a-escrita)) |
 | Conectar o Claude de novo | `./mcp-wa.sh login abrir` |
 | Conectar o WhatsApp de novo | `./mcp-wa.sh parear` |
 | Derrubar todos os acessos ao conector | `./mcp-wa.sh revogar` |

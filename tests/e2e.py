@@ -99,15 +99,36 @@ def aberta():
     confere("renovação", s, 200)
     json.dump({"cliente": cliente, **t}, open(arq_token, "w"))
 
-    def mcp(metodo, params={}):
-        d = req("POST", "/mcp", rpc(metodo, params), {**JSON, "Authorization": "Bearer " + t["access_token"]})[2]
-        return json.loads(re.search(r"^data: (.*)$", d, re.M).group(1))["result"]
+    leitura()
+    confere("consulta", mcp("tools/call", {"name": "SessionFindAll", "arguments": {}}).get("isError", False), False)
 
+
+def mcp(metodo, params={}):
+    acesso = json.load(open(arq_token))["access_token"]
+    d = req("POST", "/mcp", rpc(metodo, params), {**JSON, "Authorization": "Bearer " + acesso})[2]
+    return json.loads(re.search(r"^data: (.*)$", d, re.M).group(1))["result"]
+
+
+def envia():  # a sessão de teste não tem WhatsApp: com a escrita ligada, o erro vem do envio
+    sessao = re.search(r'"id": *"([^"]+)"', mcp("tools/call", {"name": "SessionFindAll", "arguments": {}})["content"][0]["text"]).group(1)
+    r = mcp("tools/call", {"name": "MessageSendText", "arguments": {"sessionId": sessao, "chatId": "0@c.us", "text": "teste"}})
+    return r.get("isError"), r["content"][0]["text"]
+
+
+def leitura():
     ferramentas = mcp("tools/list")["tools"]
     confere("há ferramentas", len(ferramentas) > 0, True)
     confere("todas só de leitura", all(f["annotations"].get("readOnlyHint") for f in ferramentas), True)
-    confere("consulta", mcp("tools/call", {"name": "SessionFindAll", "arguments": {}}).get("isError", False), False)
-    confere("envio não existe", mcp("tools/call", {"name": "MessageSendText", "arguments": {}}).get("isError"), True)
+    erro, texto = envia()
+    confere("envio não existe", (erro, "not found" in texto), (True, True))
+
+
+def escrita():
+    nomes = {f["name"] for f in mcp("tools/list")["tools"] if not f["annotations"].get("readOnlyHint")}
+    confere("há ferramentas de escrita", {"MessageSendText", "MessageReply", "GroupCreate"} <= nomes, True)
+    erro, texto = envia()
+    print("      resposta do envio:", texto[:150])
+    confere("envio chega ao OpenWA", (erro, "not found" in texto), (True, False))
 
 
 def revogado():
@@ -118,5 +139,5 @@ def revogado():
     confere("renovação antiga recusada", req("POST", "/.idp/token", corpo, FORM)[0] in (400, 401), True)
 
 
-{"estranho": estranho, "fechada": fechada, "aberta": aberta, "revogado": revogado}[fase]()
+{"estranho": estranho, "fechada": fechada, "aberta": aberta, "leitura": leitura, "escrita": escrita, "revogado": revogado}[fase]()
 sys.exit(1 if falhas else 0)

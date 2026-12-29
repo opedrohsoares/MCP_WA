@@ -1,4 +1,4 @@
-# WhatsApp como conector MCP somente leitura.
+# WhatsApp como conector MCP: somente leitura por padrão, escrita opcional (PERMITIR_ESCRITA).
 # Guias: vps/README.md (Hostinger ou outra VPS) e tunel/README.md (Cloudflare Tunnel).
 #
 #   Claude -> HTTPS -> filtro (Caddy) -> auth (OAuth 2.1 + senha) -> openwa -> WhatsApp
@@ -20,6 +20,11 @@ services:
   openwa:
     <<: *comum
     image: ghcr.io/rmyndharis/openwa@sha256:2766d17d888cde0374b9c8186c4001dfd298b6c2c1ff303dbd1047ee4b9b2d05 # 0.42.1
+    # Só o valor exato "true" liga a escrita; vazio, "True", "1" ou erro de digitação mantêm a leitura.
+    command:
+      - sh
+      - -c
+      - if [ "$$PERMITIR_ESCRITA" = true ]; then export MCP_READONLY=false; else export MCP_READONLY=true; fi; exec node dist/main
     stop_grace_period: 90s
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     tmpfs: ['/tmp:rw,noexec,nosuid,size=512m']
@@ -39,8 +44,8 @@ services:
       ENGINE_TYPE: whatsapp-web.js
       AUTO_START_SESSIONS: 'true'
       MCP_ENABLED: 'true'
-      # Só as ferramentas de leitura existem: não há como enviar, apagar ou editar pelo MCP.
-      MCP_READONLY: 'true'
+      # false: só as ferramentas de leitura existem. true: o Claude também pode enviar e alterar.
+      PERMITIR_ESCRITA: ${PERMITIR_ESCRITA:-false}
       # Só texto: não guarda fotos, áudios nem vídeos recebidos.
       MEDIA_DOWNLOAD_ENABLED: 'false'
       # O painel é aberto por http://localhost (túnel SSH), sem HTTPS.
@@ -65,8 +70,8 @@ services:
       NO_AUTO_TLS: 'true'
       DATA_PATH: /data
       HTTP_STREAMING_ONLY: 'true'
-      CONSENT_TITLE: WhatsApp (somente leitura)
-      CONSENT_DESCRIPTION: So autorize se foi voce que iniciou a conexao no Claude.
+      CONSENT_TITLE: WhatsApp
+      CONSENT_DESCRIPTION: Da acesso a sua conta do WhatsApp. So autorize se foi voce que iniciou a conexao no Claude.
     env_file: [auth.env] # PASSWORD_HASH e PROXY_BEARER_TOKEN
     command: ['http://openwa:2785']
     volumes: ['auth-data:/data']

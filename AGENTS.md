@@ -4,7 +4,7 @@ Contexto para quem vai instalar, diagnosticar ou alterar este repositório. A do
 
 ## O que é
 
-WhatsApp como conector MCP **somente leitura** do Claude, para uma pessoa, hospedado por ela. Não há aplicação própria: são imagens prontas, regras de Caddy e um script.
+WhatsApp como conector MCP do Claude, **somente leitura por padrão**, para uma pessoa, hospedado por ela. Não há aplicação própria: são imagens prontas, regras de Caddy e um script.
 
 ```
 Claude -> HTTPS -> filtro (Caddy) -> auth (mcp-auth-proxy) -> openwa (OpenWA, POST /mcp) -> WhatsApp
@@ -27,7 +27,7 @@ Claude -> HTTPS -> filtro (Caddy) -> auth (mcp-auth-proxy) -> openwa (OpenWA, PO
 
 1. **Nunca exiba nem peça segredos.** Não leia nem imprima `.env`, `auth.env`, `tunel.env`, `senha-do-conector.txt` ou `/app/data/.api-key`, e não rode `docker compose config` sem filtrar a saída, porque ele mostra todos. Para a senha, diga à pessoa onde está o arquivo.
 2. **Nunca versione** segredos, domínios ou IPs reais, telefones, mensagens ou logs. Nos exemplos, use `mcp.seudominio.com.br` e `203.0.113.10`.
-3. **`MCP_READONLY` continua `'true'`.** Não ofereça ferramentas de escrita.
+3. **O padrão de `PERMITIR_ESCRITA` é `false`**, no Compose, no `exemplo.env` e no `configurar`, e só o valor exato `true` liga. Não ligue por conta própria: só quando a pessoa pedir, depois de explicar o risco. Com a escrita ligada, não envie nem altere nada sem a confirmação dela do destinatário e do texto.
 4. **A porta 2785 continua em `127.0.0.1`.** O Docker ignora o ufw: publicá-la expõe a API administrativa.
 5. **Na modalidade VPS, não confie em cabeçalhos de IP.** `trusted_proxies` e `client_ip_headers` só cabem em `tunel.Caddyfile`; na VPS, permitiriam forjar o IP da Anthropic.
 6. **Só o `auth` divide rede com o `openwa`.** O túnel e o filtro não podem alcançá-lo direto.
@@ -70,6 +70,7 @@ Os logs do filtro trazem IPs e caminhos, não mensagens. Os do `openwa` podem tr
 - Rode `shellcheck deploy/mcp-wa.sh tests/testar.sh` e `tests/testar.sh` depois de mudar algo em `deploy/`. O teste recusa-se a rodar onde já existe uma instalação.
 - O `mcp-wa.sh` precisa funcionar no bash 3.2 (macOS) e no do Linux, e as dependências ficam em Docker, `openssl` e `curl`.
 - Depois de editar `deploy/caddy/`, aplique com `docker compose restart filtro`. O `admin off` impede o recarregamento a quente.
+- `PERMITIR_ESCRITA` é nossa; o OpenWA conhece `MCP_READONLY`, de sentido inverso. O `command` do serviço `openwa` converte uma na outra. Não defina `MCP_READONLY` direto.
 - `auth.env` usa aspas simples porque o hash bcrypt contém `$`, que o Compose interpretaria.
 - Para atualizar uma imagem, troque o digest pelo do índice multiarquitetura (`docker buildx imagetools inspect IMAGEM:VERSÃO`), ajuste o comentário com a versão e rode os testes.
 - Textos em português do Brasil. Ao mudar comandos, atualize o README e os dois guias.

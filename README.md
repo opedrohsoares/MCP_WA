@@ -1,8 +1,8 @@
 # MCP_WA
 
-Seu WhatsApp como conector MCP **somente leitura** do Claude, hospedado por você.
+Seu WhatsApp como conector MCP do Claude, hospedado por você e **somente leitura por padrão**.
 
-O Claude passa a consultar suas conversas, contatos e grupos para dar contexto às respostas. Ele **não envia, não apaga e não edita nada**: as ferramentas de escrita não existem neste servidor.
+O Claude passa a consultar suas conversas, contatos e grupos para dar contexto às respostas. Na configuração de fábrica, ele **não envia nem altera nada**: as ferramentas de escrita nem são publicadas. Se você quiser que o Claude também envie mensagens, há uma variável para isso, [`PERMITIR_ESCRITA`](#ligar-a-escrita), que vem como `false`.
 
 O projeto junta peças prontas e acrescenta a camada de segurança que falta para publicá-las na internet:
 
@@ -24,7 +24,8 @@ O projeto junta peças prontas e acrescenta a camada de segurança que falta par
 - [Instalação](#instalação)
 - [Conectar no Claude](#conectar-no-claude)
 - [Exemplos de uso](#exemplos-de-uso)
-- [Ferramentas disponíveis](#ferramentas-disponíveis-27)
+- [Ferramentas disponíveis](#ferramentas-disponíveis)
+- [Ligar a escrita](#ligar-a-escrita)
 - [Comandos do mcp-wa.sh](#comandos-do-mcp-wash)
 - [Configuração](#configuração)
 - [Segurança](#segurança)
@@ -38,7 +39,7 @@ O projeto junta peças prontas e acrescenta a camada de segurança que falta par
  Claude                          Seu servidor (Docker)
 ┌──────────┐ HTTPS ┌──────────────────────────────────────────┐      ┌──────────┐
 │ conector │ ────> │ filtro ──────> auth ────────> openwa     │ ───> │ WhatsApp │
-└──────────┘       │ (Caddy)   (OAuth + senha)  (MCP leitura) │      └──────────┘
+└──────────┘       │ (Caddy)   (OAuth + senha)      (MCP)     │      └──────────┘
                    └──────────────────────────────────────────┘
 ```
 
@@ -110,9 +111,9 @@ O conector vale para toda a sua conta: web, computador e celular. O acesso se re
 
 O histórico completo não vem de imediato. O servidor guarda as mensagens que chegam a partir da conexão, e a ferramenta `MessageHistory` busca as anteriores conversa por conversa, até onde o WhatsApp Web alcança.
 
-## Ferramentas disponíveis (27)
+## Ferramentas disponíveis
 
-Todas são de leitura.
+As 27 abaixo são de leitura e estão sempre ativas. Outras 31, de escrita, só aparecem se você [ligar a escrita](#ligar-a-escrita).
 
 ### Sessão e conversas (5)
 
@@ -169,6 +170,38 @@ Ficam vazios se você não configurar nada no painel.
 | `AutomationRuleFindAll`, `AutomationRuleFindOne` | Regras de resposta automática |
 | `TemplateFindAll`, `TemplateFindOne` | Modelos de mensagem |
 
+## Ligar a escrita
+
+A variável `PERMITIR_ESCRITA`, no arquivo `deploy/.env`, vale para o servidor inteiro. Ela vem como `false`.
+
+> **Pense antes de ligar.** Com a escrita ativa, o Claude pode enviar mensagens **em seu nome**. Qualquer pessoa pode lhe mandar um texto feito para induzi-lo a isso, e o envio automatizado aumenta o risco de bloqueio do número. No Claude, mantenha as ferramentas de escrita com **aprovação a cada uso** e leia o destinatário e o texto antes de aprovar.
+
+1. Em `deploy/.env`, troque para `PERMITIR_ESCRITA=true`. Se a linha não existir, acrescente-a.
+2. Aplique e confira:
+
+   ```bash
+   docker compose up -d
+   ./mcp-wa.sh verificar     # avisa que a escrita está ligada
+   ```
+
+   O OpenWA reinicia, e o WhatsApp reconecta sozinho em cerca de um minuto. Não é preciso novo QR Code nem novo login.
+3. Se as ferramentas novas não aparecerem no Claude, abra outra conversa ou desconecte e conecte o conector (para isso, use `./mcp-wa.sh login abrir`).
+
+Para desligar, volte para `false` e rode `docker compose up -d`. Só o valor exato `true` liga: vazio, `True`, `1` ou um erro de digitação mantêm a leitura.
+
+| Grupo | Ferramentas de escrita |
+|-------|------------------------|
+| Mensagens (13) | `MessageSendText`, `MessageSendImage`, `MessageSendAlbum`, `MessageSendVideo`, `MessageSendAudio`, `MessageSendDocument`, `MessageSendLocation`, `MessageSendContact`, `MessageSendSticker`, `MessageSendTemplate`, `MessageReply`, `MessageForward`, `MessageReact` |
+| Conversas (4) | `SessionMarkChatRead`, `SessionMarkChatUnread`, `SessionSendChatState`, `SessionSubscribePresence` |
+| Grupos (5) | `GroupCreate`, `GroupAddParticipants`, `GroupSetSubject`, `GroupSetDescription`, `GroupGetInviteCode` |
+| Contatos (2) | `ContactBlock`, `ContactUnblock` |
+| Etiquetas (4) | `LabelAddToChat`, `LabelRemoveFromChat`, `LabelUpsert`, `LabelDelete`. As duas últimas não funcionam com o motor usado aqui (whatsapp-web.js) |
+| Modelos (3) | `TemplateCreate`, `TemplateUpdate`, `TemplateDelete` |
+
+**O que continua fora, mesmo com a escrita ligada:** apagar ou editar mensagens, apagar conversas, envio em massa, sair de grupos, remover ou promover participantes, alterar o seu perfil e administrar a sessão. O OpenWA não oferece essas ações por MCP.
+
+**Arquivos:** o filtro aceita chamadas de até 1 MB. Para enviar algo maior, passe ao Claude um endereço público do arquivo, em vez do conteúdo.
+
 ## Comandos do mcp-wa.sh
 
 Rode dentro da pasta `deploy/`, no servidor.
@@ -198,6 +231,7 @@ Variáveis opcionais do `.env`:
 
 | Variável | Padrão | Para quê |
 |----------|--------|----------|
+| `PERMITIR_ESCRITA` | `false` | `true` publica as [ferramentas de escrita](#ligar-a-escrita) |
 | `TZ` | `America/Sao_Paulo` | Fuso horário |
 | `IPS_CLAUDE` | `160.79.104.0/21 153.61.216.0/21` | IPs aceitos no MCP. Ajuste se a [lista da Anthropic](https://platform.claude.com/docs/en/api/ip-addresses) mudar |
 
@@ -205,7 +239,7 @@ Variáveis opcionais do `.env`:
 
 | Risco | Proteção |
 |-------|----------|
-| O modelo enviar ou apagar algo | `MCP_READONLY=true`: as ferramentas de escrita não são publicadas |
+| O modelo enviar ou apagar algo | `PERMITIR_ESCRITA=false`, o padrão: as ferramentas de escrita não são publicadas |
 | Alguém usar o conector sem permissão | OAuth 2.1 com PKCE e senha aleatória de 128 bits, guardada só como hash bcrypt |
 | Tentativas em massa de adivinhar a senha | A página fica fechada e só abre por alguns minutos |
 | Varredura da internet | IPs da Anthropic, lista fechada de caminhos e `404` para o resto |
@@ -232,7 +266,7 @@ Para apagar tudo: `docker compose down -v` em `deploy/` e, no celular, **Aparelh
 tests/testar.sh
 ```
 
-O teste sobe uma instância descartável em `https://mcp.localhost`, sem WhatsApp, e a apaga no fim. Ele confere os bloqueios, IPs forjados, a página de senha, o fluxo OAuth completo e a revogação. Rode numa máquina que não tenha o conector instalado.
+O teste sobe uma instância descartável em `https://mcp.localhost`, sem WhatsApp, e a apaga no fim. Ele confere os bloqueios, IPs forjados, a página de senha, o fluxo OAuth completo a revogação e a variável `PERMITIR_ESCRITA`. Rode numa máquina que não tenha o conector instalado.
 
 ## Para agentes de IA
 

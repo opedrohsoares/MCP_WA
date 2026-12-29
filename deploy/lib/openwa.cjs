@@ -84,8 +84,8 @@ async function parear() {
   throw new Error('tempo esgotado; rode "./mcp-wa.sh parear" de novo');
 }
 
-// Chave com papel operator (exigido pela busca de mensagens), limitada a esta sessão.
-// O MCP continua somente leitura por MCP_READONLY.
+// Chave com papel operator (exigido pela busca de mensagens e pela escrita), limitada a esta
+// sessão. Quem decide se a escrita existe é PERMITIR_ESCRITA, no .env.
 async function novaChave(id) {
   for (const k of lista(await api('GET', '/auth/api-keys'))) if (k.name === CHAVE) await api('DELETE', `/auth/api-keys/${k.id}`);
   const { apiKey } = await api('POST', '/auth/api-keys', { name: CHAVE, role: 'operator', allowedSessions: [id] });

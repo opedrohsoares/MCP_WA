@@ -19,12 +19,14 @@ Falhas no OpenWA, no mcp-auth-proxy ou no Caddy devem ser relatadas aos respecti
 | Filtro | Telas de login só com o sinal `/config/login-aberto`, que vive em memória | `deploy/caddy/regras.caddy` |
 | Filtro | Início do login só com retorno para o Claude | `deploy/caddy/regras.caddy` |
 | Auth | OAuth 2.1 com PKCE. Token de acesso de 24 horas e renovação de 30 dias, com rotação | `deploy/docker-compose.yml` |
-| OpenWA | Somente leitura; chave limitada a uma sessão | `deploy/lib/openwa.cjs` |
+| OpenWA | Somente leitura, salvo com `PERMITIR_ESCRITA=true` | `deploy/docker-compose.yml` |
+| OpenWA | Chave limitada a uma sessão, sem acesso administrativo | `deploy/lib/openwa.cjs` |
 | Rede | `interna` e `borda` sem saída para a internet; painel só em `127.0.0.1` | `deploy/docker-compose.yml` |
 
 ## Limites conhecidos
 
-- **Instruções escondidas em mensagens.** Qualquer pessoa pode lhe mandar um texto feito para enganar o modelo. Este servidor não tem ferramentas de escrita, mas o Claude pode ter **outros** conectores com esse poder. Desconfie se ele propuser uma ação que você não pediu e mantenha a confirmação manual das ferramentas que escrevem.
+- **Instruções escondidas em mensagens.** Qualquer pessoa pode lhe mandar um texto feito para enganar o modelo. Por padrão, este servidor não tem ferramentas de escrita, mas o Claude pode ter **outros** conectores com esse poder. Com `PERMITIR_ESCRITA=true`, o risco passa a existir aqui também: uma mensagem recebida pode tentar fazer o Claude escrever a outra pessoa em seu nome. Desconfie se ele propuser uma ação que você não pediu e mantenha a confirmação manual das ferramentas que escrevem.
+- **Com a escrita ligada, um acesso indevido também envia mensagens.** Quem obtiver um token do conector poderá escrever como você, e não só ler. Desligue a escrita quando não a estiver usando.
 - **Os IPs da Anthropic são compartilhados** por todos os clientes dela. O filtro reduz a exposição, mas quem autentica é o token.
 - **O endereço não é segredo.** Na VPS, o certificado HTTPS registra o nome em listas públicas (Certificate Transparency). Evite nomes que entreguem o conteúdo, como `whatsapp.seudominio.com.br`. A proteção não depende disso.
 - **Os dados não são criptografados pelo projeto.** O administrador do servidor e o provedor têm acesso técnico ao disco. Trate backups como dado sensível.
