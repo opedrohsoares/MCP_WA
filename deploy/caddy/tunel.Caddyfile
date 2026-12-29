@@ -1,0 +1,14 @@
+# Cloudflare Tunnel: o HTTPS termina na Cloudflare, que informa o IP real em CF-Connecting-IP
+# (ela sobrescreve o valor enviado pelo visitante). Só o contêiner do túnel alcança esta porta.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+:8080 {
+	import regras.caddy
+}

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Sobe uma instância descartável em https://mcp.localhost, testa o filtro, o login e a
+# revogação e apaga tudo. Não conecta nenhum WhatsApp. Precisa das portas 80, 443 e 2785
+# livres, de Docker e de python3. Não rode numa máquina que já tenha o conector instalado.
+set -euo pipefail
+raiz=$(cd "$(dirname "$0")/.." && pwd)
+if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=mcp-wa)$(docker volume ls -q --filter label=com.docker.compose.project=mcp-wa)" ]; then
+  echo "Já existe uma instalação mcp-wa neste Docker. Teste em outra máquina." >&2; exit 1
+fi
+tmp=$(mktemp -d "$HOME/.mcp-wa-teste.XXXXXX") # dentro da pasta pessoal: o Docker Desktop a enxerga
+trap 'cd "$tmp/deploy" && docker compose down -v --remove-orphans >/dev/null 2>&1; rm -rf "$tmp"' EXIT
+mkdir "$tmp/deploy"
+(cd "$raiz/deploy" && cp -R docker-compose.yml vps.yml tunel.yml caddy lib mcp-wa.sh "$tmp/deploy/")
+cd "$tmp/deploy"
+e2e() { python3 -I "$raiz/tests/e2e.py" senha-do-conector.txt "$tmp/token.json" "$1"; }
+sobe() { docker compose up -d >/dev/null 2>&1; sleep 4; }
+
+./mcp-wa.sh configurar vps mcp.localhost >/dev/null
+docker compose up -d openwa >/dev/null 2>&1
+chave=$(docker compose exec -T openwa node - chave < lib/openwa.cjs)
+hash=$(sed -n "s/^PASSWORD_HASH='\(.*\)'/\1/p" auth.env)
+printf "PASSWORD_HASH='%s'\nPROXY_BEARER_TOKEN='%s'\n" "$hash" "$chave" > auth.env
+sobe
+
+echo "== Visitante com IP fora da Anthropic"
+e2e estranho
+echo "== Página de senha fechada (IPs locais liberados só para o teste)"
+echo 'IPS_CLAUDE="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"' >> .env
+sobe
+e2e fechada
+echo "== Página de senha aberta: fluxo completo do Claude"
+./mcp-wa.sh login abrir 120 >/dev/null
+e2e aberta
+echo "== Depois de revogar"
+./mcp-wa.sh revogar >/dev/null 2>&1
+sleep 4
+e2e revogado
+[ "$(./mcp-wa.sh login estado)" = fechada ] && echo "OK    página fechada após revogar"
+echo "Todos os testes passaram."

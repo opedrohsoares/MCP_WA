@@ -1,0 +1,11 @@
+# Complemento para VPS com IP público: o Caddy recebe 80/443 e emite o certificado HTTPS.
+services:
+  filtro:
+    command: ['caddy', 'run', '--adapter', 'caddyfile', '--config', '/etc/caddy/vps.Caddyfile']
+    ports: ['80:80', '443:443']
+    volumes: ['caddy-data:/data'] # certificados: persistem para não pedir outro a cada reinício
+    networks: [borda, publica]
+networks:
+  publica:
+volumes:
+  caddy-data:

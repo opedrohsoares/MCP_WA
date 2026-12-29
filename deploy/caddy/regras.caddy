@@ -1,0 +1,68 @@
+# Regras comuns às duas modalidades. O que não estiver liberado aqui responde 404.
+log
+header {
+	-Server
+	X-Robots-Tag "noindex, nofollow"
+	X-Frame-Options DENY
+	Referrer-Policy no-referrer
+}
+request_body {
+	max_size 1MB
+}
+
+# 1. Uso do conector: servidor a servidor, só a partir dos IPs de saída da Anthropic.
+#    Esses IPs são os mesmos para todos os clientes da Anthropic: o filtro reduz a
+#    exposição, mas quem autentica é o token exigido pelo auth.
+@claude {
+	client_ip {$IPS_CLAUDE}
+	path /mcp /.idp/token /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+}
+handle @claude {
+	reverse_proxy auth:8080
+}
+
+# 2. Conectar (registro, senha e autorização): só enquanto existir /config/login-aberto,
+#    criado por "./mcp-wa.sh login abrir". A renovação (/.idp/token) não depende disso.
+@registro {
+	client_ip {$IPS_CLAUDE}
+	method POST
+	path /.idp/register
+	file {
+		root /config
+		try_files login-aberto
+	}
+}
+handle @registro {
+	reverse_proxy auth:8080
+}
+
+# Navegador do dono: início da autorização, só com retorno para o Claude.
+@inicio {
+	method GET
+	path /.idp/auth
+	query redirect_uri=https://claude.ai/api/mcp/auth_callback
+	file {
+		root /config
+		try_files login-aberto
+	}
+}
+handle @inicio {
+	reverse_proxy auth:8080
+}
+
+# Telas de senha e de confirmação.
+@telas {
+	method GET POST
+	path /.idp/auth/* /.auth/login
+	file {
+		root /config
+		try_files login-aberto
+	}
+}
+handle @telas {
+	reverse_proxy auth:8080
+}
+
+handle {
+	respond 404
+}

@@ -1,0 +1,10 @@
+# VPS: o Caddy atende a internet direto. Não confie em cabeçalhos de IP (X-Forwarded-For,
+# CF-Connecting-IP) aqui: qualquer visitante poderia forjá-los e se passar pela Anthropic.
+{
+	admin off
+}
+
+{$PUBLIC_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	import regras.caddy
+}

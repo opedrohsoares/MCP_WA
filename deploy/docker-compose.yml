@@ -1,0 +1,95 @@
+# WhatsApp como conector MCP somente leitura.
+# Guias: vps/README.md (Hostinger ou outra VPS) e tunel/README.md (Cloudflare Tunnel).
+#
+#   Claude -> HTTPS -> filtro (Caddy) -> auth (OAuth 2.1 + senha) -> openwa -> WhatsApp
+#
+# Este arquivo traz a base. O .env, criado por ./mcp-wa.sh configurar, define em
+# COMPOSE_FILE qual complemento entra junto: vps.yml ou tunel.yml.
+# As imagens são fixadas por digest: uma atualização só acontece quando você decide.
+name: mcp-wa
+
+x-comum: &comum
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+
+services:
+  # Mantém a sessão do WhatsApp e serve o MCP. Só responde em localhost e na rede interna.
+  openwa:
+    <<: *comum
+    image: ghcr.io/rmyndharis/openwa@sha256:2766d17d888cde0374b9c8186c4001dfd298b6c2c1ff303dbd1047ee4b9b2d05 # 0.42.1
+    stop_grace_period: 90s
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=512m']
+    pids_limit: 2048
+    mem_limit: 3g
+    # Painel e API administrativa. NUNCA troque 127.0.0.1 por 0.0.0.0: o Docker
+    # passa por cima do ufw e a porta ficaria aberta na internet.
+    ports: ['127.0.0.1:2785:2785']
+    environment:
+      NODE_ENV: production
+      TZ: ${TZ:-America/Sao_Paulo}
+      PORT: '2785'
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp/.config
+      XDG_CACHE_HOME: /tmp/.cache
+      DATABASE_TYPE: sqlite
+      ENGINE_TYPE: whatsapp-web.js
+      AUTO_START_SESSIONS: 'true'
+      MCP_ENABLED: 'true'
+      # Só as ferramentas de leitura existem: não há como enviar, apagar ou editar pelo MCP.
+      MCP_READONLY: 'true'
+      # Só texto: não guarda fotos, áudios nem vídeos recebidos.
+      MEDIA_DOWNLOAD_ENABLED: 'false'
+      # O painel é aberto por http://localhost (túnel SSH), sem HTTPS.
+      CSP_UPGRADE_INSECURE_REQUESTS: 'false'
+      DASHBOARD_SESSION_COOKIE_SECURE: 'false'
+      API_KEY_PEPPER: ${API_KEY_PEPPER:?rode ./mcp-wa.sh configurar}
+    volumes: ['openwa-data:/app/data']
+    networks: [saida, interna]
+
+  # Login OAuth 2.1 com senha. Troca o token do Claude pela chave do OpenWA.
+  auth:
+    <<: *comum
+    image: ghcr.io/sigbit/mcp-auth-proxy@sha256:33106c0182f89018e595d4ce7067885f42e7fa70886c280a72aa3b593f55cf7d # 2.11.5
+    # A senha usa bcrypt, que custa CPU: o limite impede que tentativas ocupem a máquina.
+    cpus: 1
+    mem_limit: 256m
+    pids_limit: 128
+    tmpfs: ['/tmp']
+    environment:
+      EXTERNAL_URL: https://${PUBLIC_HOST:?rode ./mcp-wa.sh configurar}
+      LISTEN: ':8080'
+      NO_AUTO_TLS: 'true'
+      DATA_PATH: /data
+      HTTP_STREAMING_ONLY: 'true'
+      CONSENT_TITLE: WhatsApp (somente leitura)
+      CONSENT_DESCRIPTION: So autorize se foi voce que iniciou a conexao no Claude.
+    env_file: [auth.env] # PASSWORD_HASH e PROXY_BEARER_TOKEN
+    command: ['http://openwa:2785']
+    volumes: ['auth-data:/data']
+    networks: [interna, borda]
+
+  # Porta de entrada. As regras estão em caddy/regras.caddy.
+  filtro:
+    <<: *comum
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 # 2.11.9
+    cap_add: [NET_BIND_SERVICE]
+    # /config guarda o sinal que abre a página de senha: em memória, some se reiniciar.
+    tmpfs: ['/config']
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST}
+      # https://platform.claude.com/docs/en/api/ip-addresses (faixas de "Connectors")
+      IPS_CLAUDE: ${IPS_CLAUDE:-160.79.104.0/21 153.61.216.0/21}
+    volumes: ['./caddy:/etc/caddy:ro']
+    networks: [borda]
+
+networks:
+  saida: # internet
+  interna: {internal: true} # auth <-> openwa
+  borda: {internal: true} # filtro <-> auth
+volumes:
+  openwa-data: # sessão e mensagens do WhatsApp: dado sensível
+  auth-data: # chave dos tokens e clientes OAuth

@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Instala e opera o conector. Rode na máquina em que os contêineres ficam.
+# Nenhum comando mostra senha, chave ou token na tela.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+
+SENHA=senha-do-conector.txt
+SINAL=/config/login-aberto
+
+uso() {
+  cat <<'T'
+Uso: ./mcp-wa.sh <comando>
+
+  configurar vps|tunel ENDEREÇO   cria os arquivos de configuração e a senha do conector
+  parear                          mostra o QR Code, conecta o WhatsApp e sobe tudo
+  login abrir [SEGUNDOS]          abre a página de senha (padrão: 600 segundos)
+  login fechar | login estado
+  verificar                       confere se está tudo no ar e protegido
+  revogar                         derruba todos os acessos e cria senha e chave novas
+T
+}
+erro() { echo "ERRO: $*" >&2; exit 1; }
+configurado() { [ -f .env ] && [ -f auth.env ] || erro "rode antes: ./mcp-wa.sh configurar vps|tunel ENDEREÇO"; }
+valor() { sed -n "s/^$2=//p" "$1" | tr -d "'\""; }
+openwa() { docker compose exec -T openwa node - "$@" < lib/openwa.cjs; }
+no_filtro() { docker compose exec -T filtro sh -c "$1"; }
+
+# Grava uma senha nova no arquivo e devolve só o hash (bcrypt).
+nova_senha() {
+  local imagem
+  imagem=$(sed -n 's/^ *image: \(caddy@[^ ]*\).*/\1/p' docker-compose.yml)
+  openssl rand -hex 16 > "$SENHA"
+  tr -d '\n' < "$SENHA" | docker run --rm -i "$imagem" caddy hash-password --bcrypt-cost 12
+}
+grava_auth() { # hash, chave. Aspas simples: o hash tem "$", que o Compose interpretaria
+  [ -n "$1" ] || erro "não foi possível gerar o hash da senha"
+  printf "PASSWORD_HASH='%s'\nPROXY_BEARER_TOKEN='%s'\n" "$1" "$2" > auth.env
+}
+
+configurar() {
+  local modo=${1:-} host=${2:-}
+  [ "$modo" = vps ] || [ "$modo" = tunel ] || { uso >&2; exit 1; }
+  [[ $host =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+    erro "informe só o nome, em minúsculas, sem https:// (ex.: mcp.seudominio.com.br)"
+  [ ! -e .env ] || erro "já existe um .env nesta pasta. Para mudar o endereço, edite PUBLIC_HOST nele e rode: docker compose up -d"
+  local hash
+  hash=$(nova_senha)
+  grava_auth "$hash" ""
+  if [ "$modo" = tunel ] && [ ! -e tunel.env ]; then echo "TUNNEL_TOKEN=" > tunel.env; fi
+  printf 'COMPOSE_FILE=docker-compose.yml:%s.yml\nPUBLIC_HOST=%s\nAPI_KEY_PEPPER=%s\n' \
+    "$modo" "$host" "$(openssl rand -hex 32)" > .env
+  echo "Configurado para https://$host/mcp"
+  echo "A senha do conector está em $PWD/$SENHA"
+  echo "Guarde-a num gerenciador de senhas e apague o arquivo depois de conectar."
+  if [ "$modo" = tunel ]; then echo "Agora preencha TUNNEL_TOKEN em $PWD/tunel.env (guia: tunel/README.md)."; fi
+  echo "Próximo passo: ./mcp-wa.sh parear"
+}
+
+parear() {
+  configurado
+  if [ -f tunel.env ] && [[ $(valor .env COMPOSE_FILE) == *tunel* ]] && [ -z "$(valor tunel.env TUNNEL_TOKEN)" ]; then
+    erro "preencha TUNNEL_TOKEN em tunel.env"
+  fi
+  docker compose up -d openwa
+  if [ -n "$(valor auth.env PROXY_BEARER_TOKEN)" ]; then
+    openwa parear manter-chave
+  else
+    local chave
+    chave=$(openwa parear)
+    grava_auth "$(valor auth.env PASSWORD_HASH)" "$chave"
+  fi
+  docker compose up -d
+  echo "Tudo no ar. Próximo passo: ./mcp-wa.sh verificar"
+}
+
+login() {
+  configurado
+  local seg=${2:-600} id
+  case ${1:-} in
+    abrir)
+      [[ $seg =~ ^[0-9]{1,5}$ ]] || erro "segundos inválidos"
+      # Só apaga o sinal se ninguém reabriu depois: o conteúdo identifica esta abertura.
+      id="$(date +%s)-$$"
+      no_filtro "echo $id > $SINAL"
+      docker compose exec -d filtro sh -c "sleep $seg; [ \"\$(cat $SINAL)\" = $id ] && rm -f $SINAL"
+      echo "Página de senha aberta por $seg segundos." ;;
+    fechar) no_filtro "rm -f $SINAL"; echo "Página de senha fechada." ;;
+    estado) no_filtro "[ -f $SINAL ] && echo aberta || echo fechada" ;;
+    *) uso >&2; exit 1 ;;
+  esac
+}
+
+verificar() {
+  configurado
+  local falhas=0 host s
+  host=$(valor .env PUBLIC_HOST)
+  confere() { # descrição, obtido, esperado
+    if [ "$2" = "$3" ]; then echo "OK     $1"; else echo "FALHA  $1: obtido '$2', esperado '$3'"; falhas=$((falhas + 1)); fi
+  }
+  for s in $(docker compose config --services); do
+    confere "contêiner $s" "$(docker compose ps --format '{{.State}}' "$s")" running
+  done
+  confere "sessão do WhatsApp" "$(openwa estado || true)" ready
+  confere "login exigido no MCP (rede interna)" \
+    "$(no_filtro "wget -S -O /dev/null --post-data '{}' http://auth:8080/mcp 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -1)" 401
+  confere "painel só em localhost" "$(docker compose port openwa 2785)" 127.0.0.1:2785
+  for s in / /mcp /api/sessions /.auth/login; do
+    [ "$s" != /.auth/login ] || [ "$(login estado)" = fechada ] || { echo "AVISO  a página de senha está aberta"; continue; }
+    confere "https://$host$s bloqueado para estranhos" \
+      "$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$host$s" || true)" 404
+  done
+  [ "$falhas" = 0 ] || erro "$falhas verificação(ões) falharam. Veja \"Problemas comuns\" no guia."
+  echo "Tudo certo."
+}
+
+revogar() {
+  configurado
+  local hash chave
+  chave=$(openwa chave)
+  hash=$(nova_senha)
+  grava_auth "$hash" "$chave"
+  # O volume guarda a chave que assina os tokens: sem ele, todos os tokens emitidos morrem.
+  docker compose rm -sf auth
+  docker volume rm mcp-wa_auth-data
+  login fechar
+  docker compose up -d
+  echo "Acessos revogados. Senha nova em $PWD/$SENHA"
+  echo "Remova o conector antigo no Claude e conecte de novo com: ./mcp-wa.sh login abrir"
+}
+
+case ${1:-} in
+  configurar | parear | login | verificar | revogar) c=$1; shift; "$c" "$@" ;;
+  *) uso; [ $# = 0 ] || exit 1 ;;
+esac

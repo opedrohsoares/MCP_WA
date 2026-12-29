@@ -1,0 +1,11 @@
+# Segredos e dados: nunca versionar
+.env
+*.env
+!exemplo.env
+*.key
+*.pem
+senha-do-conector.txt
+*.tar.gz
+*.sqlite
+*.db
+.DS_Store
