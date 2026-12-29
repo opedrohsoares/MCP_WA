@@ -106,7 +106,7 @@ verificar() {
     "$(no_filtro "wget -S -O /dev/null --post-data '{}' http://auth:8080/mcp 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -1)" 401
   s=$(docker compose port openwa 2785 2>/dev/null || true)
   case $s in
-    '') echo "OK     painel não publicado" ;;
+    '' | :0) echo "OK     painel não publicado" ;; # conforme a versão do Compose, vem vazio ou ":0"
     127.0.0.1:2785) echo "AVISO  o painel está publicado em 127.0.0.1:2785: tire painel.yml do COMPOSE_FILE quando terminar" ;;
     *) confere "painel só em localhost" "$s" 127.0.0.1:2785 ;;
   esac
@@ -124,18 +124,18 @@ verificar() {
 
 revogar() {
   configurado
-  local hash chave projeto vol
+  local hash chave vol
   # Primeiro corta o acesso, depois troca as credenciais: se a troca falhar, o auth fica parado.
   # O volume guarda a chave que assina os tokens: sem ele, todos os tokens emitidos morrem.
   login fechar || true
   docker compose rm -sf auth
-  # O nome do volume depende do projeto do Compose: procura pelo rótulo, não pelo nome fixo.
-  projeto=$(docker compose config | sed -n 's/^name: //p')
-  [ -n "$projeto" ] || erro "não foi possível ler o nome do projeto. O auth ficou parado: rode ./mcp-wa.sh revogar de novo"
-  vol=$(docker volume ls -q --filter "label=com.docker.compose.project=$projeto" --filter label=com.docker.compose.volume=auth-data)
-  if [ -n "$vol" ]; then
-    docker volume rm "$vol" > /dev/null || erro "o volume $vol não foi apagado: os tokens antigos ainda valeriam. O auth ficou parado: resolva e rode ./mcp-wa.sh revogar de novo"
-  fi
+  # O nome real do volume vem da configuração que o Compose resolve (muda com o nome do projeto).
+  # Sem o nome, ou se o volume continuar existindo, para aqui: os tokens antigos ainda valeriam.
+  local parado='O auth ficou parado: resolva e rode ./mcp-wa.sh revogar de novo'
+  vol=$(docker compose config | sed -n '/^volumes:/,$p' | sed -n '/^  auth-data:/,/^  [^ ]/s/^    name: //p')
+  [ -n "$vol" ] || erro "não foi possível descobrir o nome do volume do auth. $parado"
+  if docker volume inspect "$vol" > /dev/null 2>&1; then docker volume rm "$vol" > /dev/null || true; fi
+  ! docker volume inspect "$vol" > /dev/null 2>&1 || erro "o volume $vol não foi apagado: os tokens antigos ainda valeriam. $parado"
   echo "Acessos cortados. Trocando a senha e a chave..."
   local falha='os acessos foram cortados, mas a senha e a chave NÃO foram trocadas. Não suba os serviços: confira "docker compose logs openwa" e rode ./mcp-wa.sh revogar de novo'
   chave=$(openwa chave) && [ -n "$chave" ] || erro "$falha"
