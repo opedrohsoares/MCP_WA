@@ -16,6 +16,7 @@ Claude -> HTTPS -> filtro (Caddy) -> auth (mcp-auth-proxy) -> openwa (OpenWA, PO
 |---------|----------|
 | `deploy/docker-compose.yml` | Base: `openwa`, `auth`, `filtro`, redes e volumes |
 | `deploy/vps.yml` / `deploy/tunel.yml` | Complementos. `COMPOSE_FILE`, no `.env`, escolhe um deles |
+| `deploy/painel.yml` | Complemento opcional: publica o painel do OpenWA em `127.0.0.1:2785` |
 | `deploy/caddy/regras.caddy` | Regras de acesso comuns às duas modalidades |
 | `deploy/caddy/vps.Caddyfile` / `tunel.Caddyfile` | HTTPS e origem do IP do cliente, que **diferem** entre as modalidades |
 | `deploy/mcp-wa.sh` | Único ponto de operação |
@@ -28,10 +29,10 @@ Claude -> HTTPS -> filtro (Caddy) -> auth (mcp-auth-proxy) -> openwa (OpenWA, PO
 1. **Nunca exiba nem peça segredos.** Não leia nem imprima `.env`, `auth.env`, `tunel.env`, `senha-do-conector.txt` ou `/app/data/.api-key`, e não rode `docker compose config` sem filtrar a saída, porque ele mostra todos. Para a senha, diga à pessoa onde está o arquivo.
 2. **Nunca versione** segredos, domínios ou IPs reais, telefones, mensagens ou logs. Nos exemplos, use `mcp.seudominio.com.br` e `203.0.113.10`.
 3. **O padrão de `PERMITIR_ESCRITA` é `false`**, no Compose, no `exemplo.env` e no `configurar`, e só o valor exato `true` liga. Não ligue por conta própria: só quando a pessoa pedir, depois de explicar o risco. Com a escrita ligada, não envie nem altere nada sem a confirmação dela do destinatário e do texto.
-4. **A porta 2785 continua em `127.0.0.1`.** O Docker ignora o ufw: publicá-la expõe a API administrativa.
+4. **A porta 2785 não é publicada por padrão.** Só o `painel.yml` a publica, sempre em `127.0.0.1` e só enquanto a pessoa usa o painel. O Docker ignora o ufw: em `0.0.0.0`, ela expõe a API administrativa.
 5. **Na modalidade VPS, não confie em cabeçalhos de IP.** `trusted_proxies` e `client_ip_headers` só cabem em `tunel.Caddyfile`; na VPS, permitiriam forjar o IP da Anthropic.
 6. **Só o `auth` divide rede com o `openwa`.** O túnel e o filtro não podem alcançá-lo direto.
-7. **O filtro nega por padrão.** Um caminho novo exige justificativa e teste.
+7. **O filtro nega por padrão.** Um caminho novo exige justificativa e teste. A regra `@torto` vem antes de todas: o Caddy compara o caminho normalizado e encaminha o original.
 8. **A página de senha fica fechada por padrão** e abre por tempo limitado, só quando a pessoa pedir.
 9. **Uma sessão, uma máquina.** Não ligue duas cópias do volume `openwa-data` ao mesmo tempo.
 10. **Peça confirmação** antes de `docker compose down -v`, `revogar`, apagar volumes ou mexer em firewall e SSH.

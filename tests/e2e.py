@@ -121,6 +121,9 @@ def leitura():
     confere("todas só de leitura", all(f["annotations"].get("readOnlyHint") for f in ferramentas), True)
     erro, texto = envia()
     confere("envio não existe", (erro, "not found" in texto), (True, True))
+    acesso = {"Authorization": "Bearer " + json.load(open(arq_token))["access_token"]}
+    for p in ("/api/sessions/x%2f..%2f..%2f..%2fmcp", "/api/sessions/x/../../../mcp", "/api//sessions", "/mcp/.", "/api/sessions"):
+        confere("com token, caminho " + p, req("DELETE", p, None, acesso)[0], 404)
 
 
 def escrita():

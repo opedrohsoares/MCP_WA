@@ -128,7 +128,7 @@ Não é preciso configurar nada, mas você passa a depender de um serviço de te
 
 Se você criou um firewall no hPanel (VPS → **Segurança** → **Firewall**), libere as portas TCP **22**, **80** e **443**. Se não criou, elas já estão abertas.
 
-**Não libere a porta 2785.** Ela é do painel administrativo e só deve ser acessada pelo próprio servidor.
+**Não libere a porta 2785.** Ela é do painel administrativo, fica desligada por padrão e só deve ser acessada pelo próprio servidor.
 
 ## Passo 5: conferir o Docker
 
@@ -284,7 +284,14 @@ Se a VPS reiniciar, os serviços voltam sozinhos, e o WhatsApp reconecta sem nov
 
 ## Abrir o painel do OpenWA
 
-O painel não fica na internet. Para abri-lo, crie um túnel SSH **no seu computador** e deixe a janela aberta:
+O painel não é necessário no dia a dia e vem desligado: nenhuma porta dele é publicada. Para usá-lo, ligue-o **na VPS**, na pasta `deploy`:
+
+```bash
+sed -i 's/^COMPOSE_FILE=.*/&:painel.yml/' .env
+docker compose up -d openwa
+```
+
+No macOS, o `sed -i` é diferente: acrescente `:painel.yml` ao fim da linha `COMPOSE_FILE` do `.env` à mão. O painel passa a responder só em `127.0.0.1:2785`, dentro do servidor. Crie um túnel SSH **no seu computador** e deixe a janela aberta:
 
 ```bash
 ssh -N -L 2785:127.0.0.1:2785 root@203.0.113.10
@@ -297,6 +304,15 @@ docker compose exec openwa cat /app/data/.api-key; echo
 ```
 
 Essa chave controla tudo, inclusive o envio de mensagens. Não a compartilhe nem a cole numa IA.
+
+Quando terminar, desligue o painel:
+
+```bash
+sed -i 's/:painel\.yml//' .env
+docker compose up -d openwa
+```
+
+O `./mcp-wa.sh verificar` avisa enquanto ele estiver ligado.
 
 ## Atualizar
 
@@ -357,7 +373,7 @@ Aponte o DNS para o IP novo e apague o arquivo de backup.
 - **Use chave SSH** no lugar da senha do root, se puder. O hPanel permite cadastrá-la.
 - **Ative a verificação em duas etapas** na conta da Hostinger: quem entra no hPanel controla a VPS.
 - **Atualize o sistema** de vez em quando: `apt-get update && apt-get upgrade -y`.
-- **Não publique a porta 2785.** O Docker passa por cima do `ufw`, então uma regra de firewall no Ubuntu não a protegeria.
+- **Não publique a porta 2785 na internet.** O Docker passa por cima do `ufw`, então uma regra de firewall no Ubuntu não a protegeria. Use só o `painel.yml`, que a prende em `127.0.0.1`.
 - **Snapshots e backups da Hostinger** também contêm suas mensagens e a sessão do WhatsApp.
 - Em caso de suspeita de acesso indevido, siga o [SECURITY.md](../../SECURITY.md#suspeita-de-acesso-indevido).
 

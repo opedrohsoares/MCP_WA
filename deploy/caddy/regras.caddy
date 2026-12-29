@@ -10,6 +10,14 @@ request_body {
 	max_size 1MB
 }
 
+# 0. Caminho fora da forma canônica: 404. O Caddy compara o caminho já normalizado, mas
+#    encaminha o original. Sem esta regra, "/api/x%2f..%2f..%2fmcp" casaria com "/mcp" e
+#    chegaria à API do OpenWA. Recusa "%", "//", "/./" e "/../" antes da "?".
+@torto expression `{http.request.orig_uri}.matches('^[^?]*(%|//|/\\.{1,2}(/|$))')`
+handle @torto {
+	respond 404
+}
+
 # 1. Uso do conector: servidor a servidor, só a partir dos IPs de saída da Anthropic.
 #    Esses IPs são os mesmos para todos os clientes da Anthropic: o filtro reduz a
 #    exposição, mas quem autentica é o token exigido pelo auth.

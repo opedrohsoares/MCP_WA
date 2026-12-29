@@ -41,7 +41,7 @@ function desenha(dataUrl) {
   let f = m;
   while (escuro(f, m)) f++; // topo do marcador de canto = 7 módulos
   const p = (f - m) / 7;
-  if (!(p >= 1)) throw new Error('QR Code em formato inesperado; use o painel (http://localhost:2785)');
+  if (!(p >= 1)) throw new Error('QR Code em formato inesperado; use o painel (guia: vps/README.md)');
   const n = Math.round((width - 2 * m) / p);
   const mod = (c, l) => c >= 0 && l >= 0 && c < n && l < n && escuro(Math.floor(m + (c + 0.5) * p), Math.floor(m + (l + 0.5) * p));
   const cor = v => (v ? 16 : 231);
@@ -68,7 +68,7 @@ async function parear() {
       await api('POST', `/sessions/${s.id}/start`).catch(e => { if (![400, 409].includes(e.status)) throw e; });
       await espera(5);
     } else if (status === 'action_required') {
-      throw new Error('o WhatsApp pediu uma ação no celular ou no painel (http://localhost:2785)');
+      throw new Error('o WhatsApp pediu uma ação no celular ou no painel (guia: vps/README.md)');
     } else if (status === 'qr_ready') {
       const qr = await api('GET', `/sessions/${s.id}/qr`).catch(() => null);
       const img = qr && Object.values(qr).find(v => typeof v === 'string' && v.startsWith('data:image/png'));

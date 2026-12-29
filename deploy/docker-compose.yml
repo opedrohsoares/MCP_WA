@@ -16,7 +16,7 @@ x-comum: &comum
   logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
 
 services:
-  # Mantém a sessão do WhatsApp e serve o MCP. Só responde em localhost e na rede interna.
+  # Mantém a sessão do WhatsApp e serve o MCP. Só responde na rede interna.
   openwa:
     <<: *comum
     image: ghcr.io/rmyndharis/openwa@sha256:2766d17d888cde0374b9c8186c4001dfd298b6c2c1ff303dbd1047ee4b9b2d05 # 0.42.1
@@ -30,9 +30,7 @@ services:
     tmpfs: ['/tmp:rw,noexec,nosuid,size=512m']
     pids_limit: 2048
     mem_limit: 3g
-    # Painel e API administrativa. NUNCA troque 127.0.0.1 por 0.0.0.0: o Docker
-    # passa por cima do ufw e a porta ficaria aberta na internet.
-    ports: ['127.0.0.1:2785:2785']
+    # Nenhuma porta publicada: o painel e a API administrativa só abrem com painel.yml.
     environment:
       NODE_ENV: production
       TZ: ${TZ:-America/Sao_Paulo}
@@ -44,11 +42,12 @@ services:
       ENGINE_TYPE: whatsapp-web.js
       AUTO_START_SESSIONS: 'true'
       MCP_ENABLED: 'true'
-      # false: só as ferramentas de leitura existem. true: o Claude também pode enviar e alterar.
+      # false: só as ferramentas de leitura existem no MCP. true: o Claude também pode enviar e alterar.
+      # Vale para o MCP: a chave que o auth guarda continua podendo escrever pela API REST (SECURITY.md).
       PERMITIR_ESCRITA: ${PERMITIR_ESCRITA:-false}
       # Só texto: não guarda fotos, áudios nem vídeos recebidos.
       MEDIA_DOWNLOAD_ENABLED: 'false'
-      # O painel é aberto por http://localhost (túnel SSH), sem HTTPS.
+      # O painel, quando ligado (painel.yml), é aberto por http://localhost (túnel SSH), sem HTTPS.
       CSP_UPGRADE_INSECURE_REQUESTS: 'false'
       DASHBOARD_SESSION_COOKIE_SECURE: 'false'
       API_KEY_PEPPER: ${API_KEY_PEPPER:?rode ./mcp-wa.sh configurar}

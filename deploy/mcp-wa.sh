@@ -104,7 +104,12 @@ verificar() {
   confere "sessão do WhatsApp" "$(openwa estado || true)" ready
   confere "login exigido no MCP (rede interna)" \
     "$(no_filtro "wget -S -O /dev/null --post-data '{}' http://auth:8080/mcp 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -1)" 401
-  confere "painel só em localhost" "$(docker compose port openwa 2785)" 127.0.0.1:2785
+  s=$(docker compose port openwa 2785 2>/dev/null || true)
+  case $s in
+    '') echo "OK     painel não publicado" ;;
+    127.0.0.1:2785) echo "AVISO  o painel está publicado em 127.0.0.1:2785: tire painel.yml do COMPOSE_FILE quando terminar" ;;
+    *) confere "painel só em localhost" "$s" 127.0.0.1:2785 ;;
+  esac
   for s in / /mcp /api/sessions /.auth/login; do
     [ "$s" != /.auth/login ] || [ "$(login estado)" = fechada ] || { echo "AVISO  a página de senha está aberta"; continue; }
     confere "https://$host$s bloqueado para estranhos" \

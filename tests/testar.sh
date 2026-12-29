@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sobe uma instância descartável em https://mcp.localhost, testa o filtro, o login e a
-# revogação e apaga tudo. Não conecta nenhum WhatsApp. Precisa das portas 80, 443 e 2785
+# revogação e apaga tudo. Não conecta nenhum WhatsApp. Precisa das portas 80 e 443
 # livres, de Docker e de python3. Não rode numa máquina que já tenha o conector instalado.
 set -euo pipefail
 raiz=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,7 +10,7 @@ fi
 tmp=$(mktemp -d "$HOME/.mcp-wa-teste.XXXXXX") # dentro da pasta pessoal: o Docker Desktop a enxerga
 trap 'cd "$tmp/deploy" && docker compose down -v --remove-orphans >/dev/null 2>&1; rm -rf "$tmp"' EXIT
 mkdir "$tmp/deploy"
-(cd "$raiz/deploy" && cp -R docker-compose.yml vps.yml tunel.yml caddy lib mcp-wa.sh "$tmp/deploy/")
+(cd "$raiz/deploy" && cp -R docker-compose.yml vps.yml tunel.yml painel.yml caddy lib mcp-wa.sh "$tmp/deploy/")
 cd "$tmp/deploy"
 e2e() { python3 -I "$raiz/tests/e2e.py" senha-do-conector.txt "$tmp/token.json" "$1"; }
 escrita() { # valor de PERMITIR_ESCRITA
@@ -26,6 +26,12 @@ hash=$(sed -n "s/^PASSWORD_HASH='\(.*\)'/\1/p" auth.env)
 printf "PASSWORD_HASH='%s'\nPROXY_BEARER_TOKEN='%s'\n" "$hash" "$chave" > auth.env
 sobe
 
+echo "== Painel do OpenWA"
+portas() { docker compose "$@" config --format json | python3 -I -c 'import json,sys; print(*[f"{p.get("host_ip")}:{p["published"]}" for p in json.load(sys.stdin)["services"]["openwa"].get("ports", [])])'; }
+[ -z "$(portas)" ] || { echo "FALHA painel publicado por padrão" >&2; exit 1; }
+echo "OK    não publicado por padrão"
+[ "$(portas -f docker-compose.yml -f vps.yml -f painel.yml)" = 127.0.0.1:2785 ] || { echo "FALHA painel.yml" >&2; exit 1; }
+echo "OK    com painel.yml, só em 127.0.0.1"
 echo "== Visitante com IP fora da Anthropic"
 e2e estranho
 echo "== Página de senha fechada (IPs locais liberados só para o teste)"

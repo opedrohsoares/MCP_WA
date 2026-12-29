@@ -244,7 +244,7 @@ Variáveis opcionais do `.env`:
 | Tentativas em massa de adivinhar a senha | A página fica fechada e só abre por alguns minutos |
 | Varredura da internet | IPs da Anthropic, lista fechada de caminhos e `404` para o resto |
 | Roubo do código de autorização | Retorno aceito só para `https://claude.ai/api/mcp/auth_callback` |
-| Acesso ao painel e à API do OpenWA | Só em `127.0.0.1`, com acesso por túnel SSH |
+| Acesso ao painel e à API do OpenWA | Nenhuma porta publicada por padrão; quando ligado, só em `127.0.0.1`, por túnel SSH |
 | Falha explorada num contêiner | Sistema de arquivos somente leitura, sem privilégios extras e redes separadas |
 | Imagem adulterada numa atualização | Imagens fixadas por digest |
 

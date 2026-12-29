@@ -1,0 +1,7 @@
+# Complemento opcional: publica o painel e a API administrativa do OpenWA em 127.0.0.1:2785.
+# Ligue só enquanto precisar (guia: vps/README.md, "Abrir o painel do OpenWA") e desligue depois.
+# NUNCA troque 127.0.0.1 por 0.0.0.0: o Docker passa por cima do ufw e a porta ficaria
+# aberta na internet.
+services:
+  openwa:
+    ports: ['127.0.0.1:2785:2785']
