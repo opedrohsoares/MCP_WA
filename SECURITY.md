@@ -22,7 +22,7 @@ Falhas no OpenWA, no mcp-auth-proxy ou no Caddy devem ser relatadas aos respecti
 | Auth | OAuth 2.1 com PKCE. Token de acesso de 24 horas e renovação de 30 dias, com rotação | `deploy/docker-compose.yml` |
 | OpenWA | MCP somente leitura, salvo com `PERMITIR_ESCRITA=true` | `deploy/docker-compose.yml` |
 | OpenWA | Chave limitada a uma sessão, sem acesso administrativo | `deploy/lib/openwa.cjs` |
-| Rede | `interna` e `borda` sem saída para a internet; painel não publicado, salvo com `painel.yml`, e então só em `127.0.0.1` | `deploy/docker-compose.yml` |
+| Rede | `interna` e `borda` sem saída para a internet; no modo túnel, o `tunel` só alcança o `filtro` (rede `entrada`); painel não publicado, salvo com `painel.yml`, e então só em `127.0.0.1` | `deploy/docker-compose.yml`, `deploy/tunel.yml` |
 
 ## Limites conhecidos
 
@@ -31,6 +31,8 @@ Falhas no OpenWA, no mcp-auth-proxy ou no Caddy devem ser relatadas aos respecti
 - **O "somente leitura" vale para o MCP, não para a chave.** `PERMITIR_ESCRITA=false` retira as ferramentas de escrita do MCP, que é o único caminho aberto ao Claude. A chave que o `auth` guarda tem o papel `operator`, exigido pela busca de mensagens, e esse papel também escreve pela API REST do OpenWA: envia mensagens, cria webhooks e apaga a sessão. Quem invadir o contêiner `auth` ou ler o `auth.env` no servidor tem esse poder, mesmo com a escrita desligada. O filtro só encaminha `/mcp`, e a API REST não tem porta publicada.
 - **Os IPs da Anthropic são compartilhados** por todos os clientes dela. O filtro reduz a exposição, mas quem autentica é o token.
 - **O endereço não é segredo.** Na VPS, o certificado HTTPS registra o nome em listas públicas (Certificate Transparency). Evite nomes que entreguem o conteúdo, como `whatsapp.seudominio.com.br`. A proteção não depende disso.
+- **No modo túnel, a Cloudflare vê o conteúdo.** O HTTPS termina nos servidores dela, e as mensagens lidas pelo Claude passam por lá em texto claro. A conta da Cloudflare também controla a rota do túnel: proteja-a com verificação em duas etapas.
+- **Um endereço `sslip.io` depende de terceiros.** Quem controla esse serviço pode desviar o nome para outro servidor e receber os tokens do conector. Serve para testar, não para uso permanente.
 - **Os dados não são criptografados pelo projeto.** O administrador do servidor e o provedor têm acesso técnico ao disco. Trate backups como dado sensível.
 - **A chave administrativa do OpenWA** fica no volume `openwa-data`. O filtro impede o uso dela pela internet, mas quem tem acesso ao servidor pode usá-la.
 - **Fechar a página de senha não derruba quem já está conectado.** Para isso, use `revogar`.

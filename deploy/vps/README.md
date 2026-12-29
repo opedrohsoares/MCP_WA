@@ -122,7 +122,9 @@ O serviço gratuito [sslip.io](https://sslip.io) transforma o IP num nome. Troqu
 IP 203.0.113.10   →   endereço 203-0-113-10.sslip.io
 ```
 
-Não é preciso configurar nada, mas você passa a depender de um serviço de terceiros. Para uso permanente, prefira a Opção A.
+Não é preciso configurar nada, mas você passa a depender de um serviço de terceiros.
+
+> **Use só para testar.** Quem controla o `sslip.io` decide para onde esse nome aponta: poderia desviá-lo para outro servidor, obter um certificado válido e receber os tokens que o Claude envia. Para uso permanente com a sua conta do WhatsApp, use um domínio seu (Opção A).
 
 ## Passo 4: liberar as portas
 
@@ -333,8 +335,7 @@ O backup contém a sessão do WhatsApp e as suas mensagens. **Quem o tiver pode 
 cd /opt/mcp-wa/deploy
 docker compose stop
 docker run --rm -v mcp-wa_openwa-data:/openwa:ro -v mcp-wa_auth-data:/auth:ro -v "$PWD":/copia \
-  alpine tar czf /copia/backup.tar.gz -C / openwa auth
-chmod 600 backup.tar.gz
+  alpine sh -c 'umask 077 && tar czf /copia/backup.tar.gz -C / openwa auth'
 docker compose start
 ```
 

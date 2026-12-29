@@ -31,7 +31,7 @@ Claude -> HTTPS -> filtro (Caddy) -> auth (mcp-auth-proxy) -> openwa (OpenWA, PO
 3. **O padrão de `PERMITIR_ESCRITA` é `false`**, no Compose, no `exemplo.env` e no `configurar`, e só o valor exato `true` liga. Não ligue por conta própria: só quando a pessoa pedir, depois de explicar o risco. Com a escrita ligada, não envie nem altere nada sem a confirmação dela do destinatário e do texto.
 4. **A porta 2785 não é publicada por padrão.** Só o `painel.yml` a publica, sempre em `127.0.0.1` e só enquanto a pessoa usa o painel. O Docker ignora o ufw: em `0.0.0.0`, ela expõe a API administrativa.
 5. **Na modalidade VPS, não confie em cabeçalhos de IP.** `trusted_proxies` e `client_ip_headers` só cabem em `tunel.Caddyfile`; na VPS, permitiriam forjar o IP da Anthropic.
-6. **Só o `auth` divide rede com o `openwa`.** O túnel e o filtro não podem alcançá-lo direto.
+6. **Só o `auth` divide rede com o `openwa`.** O túnel e o filtro não podem alcançá-lo direto. O túnel também não divide rede com o `auth`: ele só alcança o `filtro`, pela rede `entrada`.
 7. **O filtro nega por padrão.** Um caminho novo exige justificativa e teste. A regra `@torto` vem antes de todas: o Caddy compara o caminho normalizado e encaminha o original.
 8. **A página de senha fica fechada por padrão** e abre por tempo limitado, só quando a pessoa pedir.
 9. **Uma sessão, uma máquina.** Não ligue duas cópias do volume `openwa-data` ao mesmo tempo.

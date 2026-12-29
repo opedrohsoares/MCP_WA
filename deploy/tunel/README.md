@@ -42,6 +42,8 @@ cd ~/mcp-wa/deploy
    - **Hostname:** o endereço do Passo 1
    - **Service URL:** `http://filtro:8080`
 
+   O destino precisa ser o `filtro`, que aplica todas as regras de acesso. O túnel fica numa rede em que só o `filtro` existe: outro destino simplesmente não responde.
+
 O registro DNS é criado pela própria Cloudflare. Os nomes dos menus podem mudar; a referência é a [documentação do Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
 
 ## Passo 3: conectar o WhatsApp e conferir
@@ -59,7 +61,13 @@ Igual à VPS: siga o [Passo 10 do outro guia](../vps/README.md#passo-10-conectar
 
 ## Dia a dia
 
-Os [comandos](../vps/README.md#comandos-do-dia-a-dia), a [atualização](../vps/README.md#atualizar) e o [backup](../vps/README.md#backup-e-mudança-de-servidor) são os mesmos da VPS, trocando `/opt/mcp-wa` por `~/mcp-wa`. O painel abre direto no próprio computador, em `http://localhost:2785`.
+Os [comandos](../vps/README.md#comandos-do-dia-a-dia), a [atualização](../vps/README.md#atualizar) e o [backup](../vps/README.md#backup-e-mudança-de-servidor) são os mesmos da VPS, trocando `/opt/mcp-wa` por `~/mcp-wa`. O [painel](../vps/README.md#abrir-o-painel-do-openwa), quando ligado, abre direto no próprio computador, em `http://localhost:2785`.
+
+## O que muda em relação à VPS
+
+- **A Cloudflare vê o conteúdo.** O HTTPS termina nos servidores dela, e não no seu computador: as mensagens que o Claude lê passam por lá em texto claro. Na VPS, só o seu servidor as vê. Se isso não for aceitável para os seus dados, use a VPS.
+- **A conta da Cloudflare faz parte da proteção.** Quem entra nela controla a rota do túnel. Ative a verificação em duas etapas.
+- **O WhatsApp sai pela internet do seu computador, fora do túnel.** O túnel só cobre a entrada. Com `PERMITIR_ESCRITA=true`, enviar um link ou uma mídia por URL faz o servidor buscar esse endereço, e quem o hospeda vê o IP da sua rede.
 
 ## Problemas comuns
 

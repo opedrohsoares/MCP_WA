@@ -32,6 +32,13 @@ portas() { docker compose "$@" config --format json | python3 -I -c 'import json
 echo "OK    não publicado por padrão"
 [ "$(portas -f docker-compose.yml -f vps.yml -f painel.yml)" = 127.0.0.1:2785 ] || { echo "FALHA painel.yml" >&2; exit 1; }
 echo "OK    com painel.yml, só em 127.0.0.1"
+echo "== Rede do túnel"
+redes() { docker compose -f docker-compose.yml -f tunel.yml config --format json | python3 -I -c 'import json,sys; print(*sorted(json.load(sys.stdin)["services"][sys.argv[1]]["networks"]))' "$1"; }
+[ -f tunel.env ] || { echo "TUNNEL_TOKEN=" > tunel.env; }
+[ "$(redes tunel)" = "entrada saida-tunel" ] || { echo "FALHA o túnel alcança outra rede além da entrada: $(redes tunel)" >&2; exit 1; }
+[ "$(redes auth)" = "borda interna" ] || { echo "FALHA redes do auth: $(redes auth)" >&2; exit 1; }
+[ "$(redes filtro)" = "borda entrada" ] || { echo "FALHA redes do filtro: $(redes filtro)" >&2; exit 1; }
+echo "OK    o túnel só divide rede com o filtro"
 echo "== Visitante com IP fora da Anthropic"
 e2e estranho
 echo "== Página de senha fechada (IPs locais liberados só para o teste)"
@@ -39,6 +46,8 @@ echo 'IPS_CLAUDE="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"' >> .env
 sobe
 e2e fechada
 echo "== Página de senha aberta: fluxo completo do Claude"
+if ./mcp-wa.sh login abrir 3601 >/dev/null 2>&1; then echo "FALHA janela acima de 3600 segundos aceita" >&2; exit 1; fi
+echo "OK    janela acima de 3600 segundos recusada"
 ./mcp-wa.sh login abrir 120 >/dev/null
 e2e aberta
 echo "== Escrita: só o valor exato true liga"
@@ -48,5 +57,6 @@ echo "== Depois de revogar"
 ./mcp-wa.sh revogar >/dev/null 2>&1
 sleep 4
 e2e revogado
-[ "$(./mcp-wa.sh login estado)" = fechada ] && echo "OK    página fechada após revogar"
+[ "$(./mcp-wa.sh login estado)" = fechada ] || { echo "FALHA página aberta após revogar" >&2; exit 1; }
+echo "OK    página fechada após revogar"
 echo "Todos os testes passaram."

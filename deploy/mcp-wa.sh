@@ -14,7 +14,7 @@ Uso: ./mcp-wa.sh <comando>
 
   configurar vps|tunel ENDEREÇO   cria os arquivos de configuração e a senha do conector
   parear                          mostra o QR Code, conecta o WhatsApp e sobe tudo
-  login abrir [SEGUNDOS]          abre a página de senha (padrão: 600 segundos)
+  login abrir [SEGUNDOS]          abre a página de senha (padrão: 600 segundos; máximo: 3600)
   login fechar | login estado
   verificar                       confere se está tudo no ar e protegido
   revogar                         derruba todos os acessos e cria senha e chave novas
@@ -79,7 +79,7 @@ login() {
   local seg=${2:-600} id
   case ${1:-} in
     abrir)
-      [[ $seg =~ ^[0-9]{1,5}$ ]] || erro "segundos inválidos"
+      [[ $seg =~ ^[0-9]{1,4}$ ]] && [ "$seg" -ge 1 ] && [ "$seg" -le 3600 ] || erro "informe de 1 a 3600 segundos"
       # Só apaga o sinal se ninguém reabriu depois: o conteúdo identifica esta abertura.
       id="$(date +%s)-$$"
       no_filtro "echo $id > $SINAL"
@@ -124,12 +124,18 @@ verificar() {
 
 revogar() {
   configurado
-  local hash chave
+  local hash chave projeto vol
   # Primeiro corta o acesso, depois troca as credenciais: se a troca falhar, o auth fica parado.
   # O volume guarda a chave que assina os tokens: sem ele, todos os tokens emitidos morrem.
   login fechar || true
   docker compose rm -sf auth
-  docker volume rm -f mcp-wa_auth-data
+  # O nome do volume depende do projeto do Compose: procura pelo rótulo, não pelo nome fixo.
+  projeto=$(docker compose config | sed -n 's/^name: //p')
+  [ -n "$projeto" ] || erro "não foi possível ler o nome do projeto. O auth ficou parado: rode ./mcp-wa.sh revogar de novo"
+  vol=$(docker volume ls -q --filter "label=com.docker.compose.project=$projeto" --filter label=com.docker.compose.volume=auth-data)
+  if [ -n "$vol" ]; then
+    docker volume rm "$vol" > /dev/null || erro "o volume $vol não foi apagado: os tokens antigos ainda valeriam. O auth ficou parado: resolva e rode ./mcp-wa.sh revogar de novo"
+  fi
   echo "Acessos cortados. Trocando a senha e a chave..."
   local falha='os acessos foram cortados, mas a senha e a chave NÃO foram trocadas. Não suba os serviços: confira "docker compose logs openwa" e rode ./mcp-wa.sh revogar de novo'
   chave=$(openwa chave) && [ -n "$chave" ] || erro "$falha"

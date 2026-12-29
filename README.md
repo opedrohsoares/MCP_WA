@@ -95,7 +95,8 @@ Resumo, para quem já tem familiaridade:
 
 2. Em [claude.ai](https://claude.ai) → **Configurações** → **Conectores** → **Adicionar conector personalizado**, informe `https://mcp.seudominio.com.br/mcp`.
 3. Clique em **Conectar** e digite a senha do conector, que está em `deploy/senha-do-conector.txt`.
-4. Guarde a senha num gerenciador de senhas e apague o arquivo.
+4. Assim que o conector aparecer conectado, feche a página: `./mcp-wa.sh login fechar`.
+5. Guarde a senha num gerenciador de senhas e apague o arquivo.
 
 O conector vale para toda a sua conta: web, computador e celular. O acesso se renova sozinho com a página fechada. Depois de cerca de 30 dias sem uso, é preciso conectar de novo.
 
@@ -210,7 +211,7 @@ Rode dentro da pasta `deploy/`, no servidor.
 |---------|-----------|
 | `./mcp-wa.sh configurar vps ENDEREÇO` | Cria a configuração, os segredos e a senha. Use `tunel` no lugar de `vps` para o Cloudflare Tunnel |
 | `./mcp-wa.sh parear` | Mostra o QR Code, conecta o WhatsApp e sobe os serviços |
-| `./mcp-wa.sh login abrir [segundos]` | Abre a página de senha, por 600 segundos se nada for informado |
+| `./mcp-wa.sh login abrir [segundos]` | Abre a página de senha, por 600 segundos se nada for informado (máximo: 3600) |
 | `./mcp-wa.sh login fechar` | Fecha a página na hora |
 | `./mcp-wa.sh login estado` | Diz se a página está aberta ou fechada |
 | `./mcp-wa.sh verificar` | Confere serviços, sessão, HTTPS e bloqueios |
