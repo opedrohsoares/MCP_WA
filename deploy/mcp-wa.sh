@@ -135,6 +135,7 @@ verificar() {
     echo "AVISO  a transcrição está ligada: os áudios e vídeos das conversas lidas vão para a OpenRouter"
   else
     confere "download de mídia desligado" "$(docker compose exec -T openwa printenv MEDIA_DOWNLOAD_ENABLED)" false
+    confere "sem chave do transcritor sobrando no OpenWA" "$(openwa tem-chave-transcritor || true)" nao
   fi
   if [ "$(docker compose exec -T openwa printenv PERMITIR_ESCRITA)" = true ]; then
     echo "AVISO  a escrita está LIGADA: o Claude pode enviar mensagens e alterar sua conta"
@@ -173,8 +174,15 @@ transcricao() {
       echo "Transcrição ligada. O WhatsApp reconecta sozinho em cerca de um minuto."
       echo "Confira com: ./mcp-wa.sh verificar" ;;
     desligar)
+      # A chave do transcritor é apagada sempre, mesmo com a transcrição já desligada: assim uma
+      # falha anterior se conserta rodando o comando de novo. Se falhar, o resto segue e o comando acusa.
+      local sobrou=''
+      if openwa sem-transcritor; then
+        [ ! -f "$TRANSC" ] || troca "$TRANSC" OPENWA_API_KEY ''
+      else
+        sobrou=1
+      fi
       if com_transcricao; then
-        openwa sem-transcritor || echo "AVISO  não foi possível apagar a chave e os avisos do transcritor no OpenWA" >&2
         base=":$base:"; base=${base//:transcricao.yml:/:}; base=${base#:}; base=${base%:}
         troca .env COMPOSE_FILE "$base"
       fi
@@ -185,7 +193,8 @@ transcricao() {
       done
       echo "Transcrição desligada. O download de mídia voltou a ficar desligado."
       echo "As transcrições já feitas continuam no volume transcritor-data. Para apagá-las:"
-      echo "  docker volume ls -q | grep transcritor-data    e    docker volume rm NOME" ;;
+      echo "  docker volume ls -q | grep transcritor-data    e    docker volume rm NOME"
+      [ -z "$sobrou" ] || erro "a chave do transcritor NÃO foi apagada no OpenWA e continua válida. Confira \"docker compose logs openwa\" e rode de novo: ./mcp-wa.sh transcricao desligar" ;;
     estado)
       if com_transcricao; then echo "ligada (modo: $(valor "$TRANSC" TRANSCRICAO_MODO | grep . || echo leitura))"; else echo desligada; fi ;;
     *) uso >&2; exit 1 ;;
@@ -211,6 +220,13 @@ revogar() {
   chave=$(openwa chave) && [ -n "$chave" ] || erro "$falha"
   hash=$(nova_senha) && [ -n "$hash" ] || erro "$falha"
   grava_auth "$hash" "$chave"
+  # A chave do transcritor também é credencial do OpenWA: é trocada junto, ou apagada se ele estiver desligado.
+  if com_transcricao; then
+    chave=$(openwa chave-transcritor) && [ -n "$chave" ] || erro "$falha"
+    troca "$TRANSC" OPENWA_API_KEY "$chave"
+  else
+    openwa sem-transcritor || erro "$falha"
+  fi
   docker compose up -d
   echo "Acessos revogados. Senha nova em $PWD/$SENHA"
   echo "Remova o conector antigo no Claude e conecte de novo com: ./mcp-wa.sh login abrir"

@@ -86,6 +86,7 @@ sed -i.bak 's/^OPENROUTER_API_KEY=.*/OPENROUTER_API_KEY=sk-or-teste/' transcrito
 docker compose up -d --wait openwa >/dev/null 2>&1; sleep 4
 [ "$(docker compose exec -T openwa node - plugin-estado < lib/openwa.cjs)" = enabled ] || { echo "FALHA plugin descarta-midia inativo com o download ligado" >&2; exit 1; }
 [ "$(no_openwa printenv MEDIA_DOWNLOAD_ENABLED)" = true ] || { echo "FALHA download não ligou" >&2; exit 1; }
+[ "$(docker compose exec -T openwa node - tem-chave-transcritor < lib/openwa.cjs)" = sim ] || { echo "FALHA o transcritor ficou sem chave própria" >&2; exit 1; }
 echo "OK    plugin que descarta a mídia ativo antes do download"
 [ "$(docker compose ps --format '{{.State}}' transcritor)" = running ] || { echo "FALHA transcritor parado" >&2; exit 1; }
 rede() { docker compose config --format json | python3 -I -c 'import json,sys; print(*sorted(json.load(sys.stdin)["services"][sys.argv[1]]["networks"]))' "$1"; }
@@ -97,7 +98,9 @@ e2e leitura
 docker compose up -d --wait openwa >/dev/null 2>&1; sleep 4
 [ -z "$(docker compose ps -aq transcritor 2>/dev/null)" ] || { echo "FALHA transcritor continua depois de desligar" >&2; exit 1; }
 [ "$(no_openwa printenv MEDIA_DOWNLOAD_ENABLED)" = false ] || { echo "FALHA download continua ligado" >&2; exit 1; }
-echo "OK    desligar tira o transcritor e o download"
+[ "$(docker compose exec -T openwa node - tem-chave-transcritor < lib/openwa.cjs)" = nao ] || { echo "FALHA a chave do transcritor continua valendo depois de desligar" >&2; exit 1; }
+[ -z "$(sed -n 's/^OPENWA_API_KEY=//p' transcritor.env)" ] || { echo "FALHA a chave do transcritor continua no transcritor.env" >&2; exit 1; }
+echo "OK    desligar tira o transcritor e o download e apaga a chave dele"
 e2e leitura
 echo "== Depois de revogar"
 ./mcp-wa.sh revogar >/dev/null 2>&1

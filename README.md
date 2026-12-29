@@ -260,7 +260,7 @@ Rode dentro da pasta `deploy/`, no servidor.
 | `./mcp-wa.sh login fechar` | Fecha a página na hora |
 | `./mcp-wa.sh login estado` | Diz se a página está aberta ou fechada |
 | `./mcp-wa.sh verificar` | Confere serviços, sessão, HTTPS e bloqueios |
-| `./mcp-wa.sh revogar` | Derruba todos os acessos e cria senha e chave novas |
+| `./mcp-wa.sh revogar` | Derruba todos os acessos e cria senha e chave novas (a chave do transcritor também é trocada, ou apagada se a transcrição estiver desligada) |
 | `./mcp-wa.sh transcricao ligar` | Liga a [transcrição de áudio e vídeo](#transcrição-de-áudio-e-vídeo). `desligar` e `estado` completam o comando |
 
 ## Configuração

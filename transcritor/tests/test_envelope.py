@@ -53,6 +53,12 @@ def test_mensagem_apagada_vai_para_apagadas():
     assert extrair(ler("message_history.txt")).apagadas == [wa(6)]
 
 
+def test_apagada_com_revoked_id_apaga_tambem_a_mensagem_original():
+    # Se o item apagado trouxer o id da mensagem original em "revokedId" (como no aviso), ele também sai do cache.
+    texto = ler("message_history.txt").replace('"type":"revoked"', '"type":"revoked","revokedId":"original-1"')
+    assert extrair(texto).apagadas == [wa(6), "original-1"]
+
+
 def test_envelope_cortado_extrai_o_que_da():
     ext = extrair(ler("message_list_cortado.txt"))
     assert [m.id for m in ext.midias] == [wa(5), wa(4)]

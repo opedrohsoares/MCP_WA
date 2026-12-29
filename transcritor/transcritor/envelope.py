@@ -62,6 +62,9 @@ def extrair(texto: str) -> Extracao:
             tipo = item.get("type")
             if tipo == _APAGADA:
                 apagadas.append(ident)
+                original = item.get("revokedId")
+                if isinstance(original, str) and original and original != ident:
+                    apagadas.append(original)
                 continue
             chat = item.get("chatId")
             if not isinstance(tipo, str) or tipo not in TIPOS_DE_MIDIA or not isinstance(chat, str) or not chat:

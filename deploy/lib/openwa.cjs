@@ -136,5 +136,8 @@ async function semTranscritor() {
     if (!s) throw new Error('ainda não há sessão; rode antes: ./mcp-wa.sh parear');
     await novaChave(s.id, CHAVE_T);
   } else if (acao === 'sem-transcritor') await semTranscritor();
+  else if (acao === 'tem-chave-transcritor') {
+    process.stdout.write(lista(await api('GET', '/auth/api-keys')).some(k => k.name === CHAVE_T) ? 'sim' : 'nao');
+  }
   else throw new Error('ação desconhecida');
 })().catch(e => { diz('ERRO: ' + e.message); process.exit(1); });
