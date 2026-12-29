@@ -117,13 +117,16 @@ verificar() {
 revogar() {
   configurado
   local hash chave
-  chave=$(openwa chave)
-  hash=$(nova_senha)
-  grava_auth "$hash" "$chave"
+  # Primeiro corta o acesso, depois troca as credenciais: se a troca falhar, o auth fica parado.
   # O volume guarda a chave que assina os tokens: sem ele, todos os tokens emitidos morrem.
+  login fechar || true
   docker compose rm -sf auth
-  docker volume rm mcp-wa_auth-data
-  login fechar
+  docker volume rm -f mcp-wa_auth-data
+  echo "Acessos cortados. Trocando a senha e a chave..."
+  local falha='os acessos foram cortados, mas a senha e a chave NÃO foram trocadas. Não suba os serviços: confira "docker compose logs openwa" e rode ./mcp-wa.sh revogar de novo'
+  chave=$(openwa chave) && [ -n "$chave" ] || erro "$falha"
+  hash=$(nova_senha) && [ -n "$hash" ] || erro "$falha"
+  grava_auth "$hash" "$chave"
   docker compose up -d
   echo "Acessos revogados. Senha nova em $PWD/$SENHA"
   echo "Remova o conector antigo no Claude e conecte de novo com: ./mcp-wa.sh login abrir"

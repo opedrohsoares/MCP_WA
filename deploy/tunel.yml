@@ -11,5 +11,8 @@ services:
     security_opt: ['no-new-privileges:true']
     command: ['tunnel', '--no-autoupdate', 'run']
     env_file: [tunel.env] # TUNNEL_TOKEN
-    networks: [saida, borda]
+    # Rede de saída própria: em "saida" ele alcançaria a API administrativa do openwa.
+    networks: [saida-tunel, borda]
     logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+networks:
+  saida-tunel: # internet, só para o túnel
