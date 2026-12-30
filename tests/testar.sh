@@ -86,6 +86,7 @@ sed -i.bak 's/^OPENROUTER_API_KEY=.*/OPENROUTER_API_KEY=sk-or-teste/' transcrito
 docker compose up -d --wait openwa >/dev/null 2>&1; sleep 4
 [ "$(docker compose exec -T openwa node - plugin-estado < lib/openwa.cjs)" = enabled ] || { echo "FALHA plugin descarta-midia inativo com o download ligado" >&2; exit 1; }
 [ "$(no_openwa printenv MEDIA_DOWNLOAD_ENABLED)" = true ] || { echo "FALHA download não ligou" >&2; exit 1; }
+[ "$(no_openwa printenv STATUS_MEDIA_MAX_BYTES)" = 1 ] || { echo "FALHA a mídia dos status dos contatos seria guardada" >&2; exit 1; }
 [ "$(docker compose exec -T openwa node - tem-chave-transcritor < lib/openwa.cjs)" = sim ] || { echo "FALHA o transcritor ficou sem chave própria" >&2; exit 1; }
 echo "OK    plugin que descarta a mídia ativo antes do download"
 [ "$(docker compose ps --format '{{.State}}' transcritor)" = running ] || { echo "FALHA transcritor parado" >&2; exit 1; }

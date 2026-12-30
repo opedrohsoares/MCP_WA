@@ -12,6 +12,10 @@ services:
       # Com o plugin descarta-midia ativo, nada é guardado na chegada: só a mídia que o
       # transcritor pede. Sem o plugin, "true" guardaria toda mídia recebida.
       MEDIA_DOWNLOAD_ENABLED: ${MEDIA_DOWNLOAD_ENABLED:-false}
+      # O plugin não alcança os status (stories) dos contatos: com o download ligado, o OpenWA
+      # guardaria as fotos e os vídeos deles. Com o teto de 1 byte, nenhum é baixado nem guardado.
+      STATUS_MEDIA_MAX_BYTES: 1
+      STATUS_COLLECT_MEDIA_BUDGET_BYTES: 1
       PLUGINS_DIR: /plugins
       # Só para o aviso de chegada (TRANSCRICAO_MODO=chegada), entregue na rede interna.
       SSRF_ALLOWED_HOSTS: transcritor
